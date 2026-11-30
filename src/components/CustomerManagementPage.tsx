@@ -90,16 +90,22 @@ const intendedSalesNames = ['天期', '天金', '天成', '天宇', '天气', '�
 const financeNames = ['天贵（郑嘉慧）', '天昊', '天姐', '天君', '天则', '天筹（潘书琴）'];
 const companies = ['青岛天图', '深圳天图', '上海天图', '中山天图', '东莞天图', '义乌天图', '厦门天图', '宁波天图'];
 const inquiryChannelOptions = ['微信询价', '电话询价', '邮件询价', '官网询价', '线下询价'];
-const defaultCustomerSources = ['展会', '活动', '陌拜', '转介绍', '小红书', '抖音', '视频号'];
-const customerSourceStorageKey = 'tiantu-customer-source-options-v1';
+const otherCustomerSource = '其他';
+const defaultCustomerSources = ['展会', '活动', '陌拜', '转介绍', '小红书', '抖音', '视频号', otherCustomerSource];
+const customerSourceStorageKey = 'tiantu-customer-source-options-v2';
+const legacyCustomerSourceStorageKey = 'tiantu-customer-source-options-v1';
 const customerStorageKey = 'tiantu-customers-v1';
 const emptyFilters = { code: '', name: '', status: '', company: '', level: '', customerSource: '' };
 
 function loadCustomerSources(): string[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(customerSourceStorageKey) ?? 'null');
+    const currentOptions = localStorage.getItem(customerSourceStorageKey);
+    const saved: unknown = JSON.parse(currentOptions ?? localStorage.getItem(legacyCustomerSourceStorageKey) ?? 'null');
     if (Array.isArray(saved) && saved.length && saved.every((source) => typeof source === 'string' && source.trim())) {
-      return [...new Set(saved.map((source) => source.trim()))];
+      const sources = [...new Set(saved.map((source) => source.trim()))];
+      return currentOptions === null
+        ? [...sources.filter((source) => source !== otherCustomerSource), otherCustomerSource]
+        : sources;
     }
   } catch {
     // Use the default sources when no local configuration can be read.
