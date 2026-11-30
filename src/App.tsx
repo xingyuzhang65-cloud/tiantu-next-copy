@@ -14,6 +14,8 @@ import OverseasTransitOrderPage from './components/OverseasTransitOrderPage';
 import OverseasWarehouseInterceptPage, { cancelInterceptsByWaybill, getCancelableInterceptWaybillIds, getActiveInterceptWaybillIds, initializeMockCancelableIntercepts, getInterceptInstructionRows } from './components/OverseasWarehouseInterceptPage';
 import ExpressOrderPage from './components/ExpressOrderPage';
 import UserManagementPage from './components/UserManagementPage';
+import CustomerManagementPage, { type CustomerCreateSeed } from './components/CustomerManagementPage';
+import IntendedCustomerPage from './components/IntendedCustomerPage';
 import MarketingDashboardPage from './components/MarketingDashboardPage';
 import CustomerInstructionCreatePage from './components/CustomerInstructionCreatePage';
 import InstructionListPage from './components/InstructionListPage';
@@ -50,6 +52,7 @@ export default function App() {
   const [openTabs, setOpenTabs] = useState<string[]>(initialWorkspaceTab === '运单' ? ['运单', '常量管理'] : ['运单', '常量管理', initialWorkspaceTab]);
   const [currentTab, setCurrentTab] = useState<string>(initialWorkspaceTab);
   const [currentSubView, setCurrentSubView] = useState<string>(initialWorkspaceTab);
+  const [customerCreateSeed, setCustomerCreateSeed] = useState<CustomerCreateSeed | null>(null);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('塘厦仓');
 
   // Keep the waybill list as the default landing view after refresh.
@@ -583,6 +586,17 @@ export default function App() {
     setOpenTabs(tabs => tabs.includes(view) ? tabs : [...tabs, view]);
     handleTabChange(view);
   };
+
+  const startCustomerOpening: NonNullable<React.ComponentProps<typeof IntendedCustomerPage>['onStartOpening']> = customer => {
+    setCustomerCreateSeed({
+      requestId: Date.now(),
+      sourceCode: customer.code,
+      companyName: customer.companyName,
+      businessRep: customer.businessRep,
+      merchandiser: customer.merchandiser,
+    });
+    navigateToView('客户');
+  };
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-100">
       
@@ -665,6 +679,10 @@ export default function App() {
           <OverseasTransitPage addToast={addToast} initialView="list" />
         ) : currentTab === '中转出库' || currentTab === '仓库概览' || currentTab === '中转入库' ? (
           <WarehouseTransitOutPage addToast={addToast} />
+        ) : currentTab === '意向客户' ? (
+          <IntendedCustomerPage addToast={addToast} onStartOpening={startCustomerOpening} />
+        ) : currentTab === '客户' ? (
+          <CustomerManagementPage addToast={addToast} createSeed={customerCreateSeed} onCreateSeedHandled={() => setCustomerCreateSeed(null)} />
         ) : currentTab === '用户' ? (
           <UserManagementPage addToast={addToast} />
         ) : currentTab === '营销数据看板' ? (

@@ -4,7 +4,7 @@ import {
   MessageSquareCode, BarChart3, Settings, Users,
   DownloadCloud, Cpu, Megaphone, ChevronDown, ChevronRight,
   TrendingUp, ArrowRightLeft, Layers, Wrench, Printer, Package,
-  PackageOpen, SlidersHorizontal, UserCog, KeyRound, Clock
+  PackageOpen, SlidersHorizontal, UserCog, UserPlus, KeyRound, Clock
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -462,6 +462,20 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
 
           {activeRail === '管理' && (
             <div className='space-y-1'>
+              {[
+                { name: '意向客户', icon: UserPlus },
+                { name: '客户', icon: Users },
+              ].map(({ name, icon: Icon }) => (
+                <button
+                  key={name}
+                  id={`submenu-item-${name}`}
+                  onClick={() => onSubViewChange(name)}
+                  className={`flex w-full items-center gap-2 rounded px-3 py-2 text-sm font-medium ${currentSubView === name ? 'bg-blue-50 font-semibold text-blue-600' : 'text-slate-700 hover:bg-slate-200/50'}`}
+                >
+                  <Icon className='h-4 w-4' />
+                  {name}
+                </button>
+              ))}
               <button id='btn-fold-account-settings' onClick={() => setAccountSettingsExpanded(!accountSettingsExpanded)} className='flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50'>
                 <div className='flex items-center gap-2'><KeyRound className='h-4 w-4 text-blue-600'/><span>账号设置</span></div>
                 {accountSettingsExpanded ? <ChevronDown className='h-3 w-3'/> : <ChevronRight className='h-3 w-3'/>}
