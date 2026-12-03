@@ -14,7 +14,8 @@ import OverseasTransitOrderPage from './components/OverseasTransitOrderPage';
 import OverseasWarehouseInterceptPage, { cancelInterceptsByWaybill, getCancelableInterceptWaybillIds, getActiveInterceptWaybillIds, initializeMockCancelableIntercepts, getInterceptInstructionRows } from './components/OverseasWarehouseInterceptPage';
 import ExpressOrderPage from './components/ExpressOrderPage';
 import ExpressAccountPage from './components/ExpressAccountPage';
-import { loadExpressAccountSettings, saveExpressAccountSettings, type ExpressAccountSettings } from './components/expressAccountSettings';
+import { loadExpressAccountSettings, saveExpressAccountSettings, type ExpressAccountSettings, type ExpressChannel } from './components/expressAccountSettings';
+import { loadUparcelExpressOrders, saveUparcelExpressOrders } from './components/expressOrderRecords';
 import UserManagementPage from './components/UserManagementPage';
 import CustomerManagementPage, { type CustomerCreateSeed } from './components/CustomerManagementPage';
 import IntendedCustomerPage from './components/IntendedCustomerPage';
@@ -33,6 +34,7 @@ const workspaceHashByTab: Record<string, string> = {
   拦截管理: '#overseas-intercept',
   预留单: '#reserved-orders',
   提单: '#bill-of-lading',
+  快递单: '#express-orders',
   指令管理: '#instruction-management',
   指令列表: '#instruction-list',
   暂存管理: '#overseas-storage',
@@ -56,6 +58,7 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<string>(initialWorkspaceTab);
   const [currentSubView, setCurrentSubView] = useState<string>(initialWorkspaceTab);
   const [expressAccountSettings, setExpressAccountSettings] = useState(loadExpressAccountSettings);
+  const [uparcelExpressOrders, setUparcelExpressOrders] = useState(loadUparcelExpressOrders);
   const [customerCreateSeed, setCustomerCreateSeed] = useState<CustomerCreateSeed | null>(null);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('塘厦仓');
 
@@ -602,6 +605,19 @@ export default function App() {
     handleTabChange(view);
   };
 
+  const createUparcelOrders = (selectedWaybills: Waybill[], channels: ExpressChannel[]) => {
+    try {
+      const { orders, addedCount } = saveUparcelExpressOrders(selectedWaybills, channels);
+      setUparcelExpressOrders(orders);
+      addToast(addedCount ? `已创建 ${addedCount} 条 Uparcel 待处理快递单` : '所选运单已有 Uparcel 待处理快递单', addedCount ? 'success' : 'info');
+      navigateToView('快递单');
+      return true;
+    } catch {
+      addToast('快递单保存失败，请重试', 'warning');
+      return false;
+    }
+  };
+
   const startCustomerOpening: NonNullable<React.ComponentProps<typeof IntendedCustomerPage>['onStartOpening']> = customer => {
     setCustomerCreateSeed({
       requestId: Date.now(),
@@ -638,6 +654,7 @@ export default function App() {
         {currentTab === '运单' || currentTab === '跟单运单' || currentTab === '业务运单' ? (
           <TableSection
             expressAccountSettings={expressAccountSettings}
+            onCreateUparcelOrders={createUparcelOrders}
             showWaybillExpressActions={currentTab === '运单'}
             waybills={waybills}
             waybillLogs={waybillLogs}
@@ -689,7 +706,7 @@ export default function App() {
         ) : currentTab === '提单' ? (
           <BillOfLadingPage addToast={addToast} />
         ) : currentTab === '快递单' ? (
-          <ExpressOrderPage addToast={addToast} />
+          <ExpressOrderPage addToast={addToast} uparcelOrders={uparcelExpressOrders} />
         ) : currentTab === '快递账号' ? (
           <ExpressAccountPage settings={expressAccountSettings} onChange={updateExpressAccountSettings} />
         ) : currentTab === '仓库出货' ? (

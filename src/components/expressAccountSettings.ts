@@ -18,12 +18,36 @@ export interface ExpressAccount {
 }
 
 export interface ExpressAccountSettings {
+  version?: number;
   accounts: ExpressAccount[];
   useSystemRules: boolean;
   unsupportedWarehouses: string[];
 }
 
 const storageKey = 'tiantu-express-accounts-local-v1';
+const settingsVersion = 2;
+
+export const uparcelExpressConfig = {
+  platform: 'Uparcel',
+  expressType: '美线',
+  shippingAccount: 'chanpinbutianmei@tttxex.com',
+};
+
+export function getExpressPlatformName(platform: string) {
+  return platform.trim().toLowerCase() === uparcelExpressConfig.platform.toLowerCase()
+    ? uparcelExpressConfig.platform
+    : platform;
+}
+
+const uparcelAccount: ExpressAccount = {
+  id: 'demo-uparcel',
+  platform: uparcelExpressConfig.platform,
+  weightType: '重量',
+  automatic: false,
+  enabled: true,
+  channels: [],
+  postalPrefixes: [],
+};
 
 const seedPlatforms: [string, boolean, ExpressAccount['weightType']?][] = [
   ['DNA', true], ['佳邮ShipOS', false], ['Dragon', true], ['佳邮', false],
@@ -42,12 +66,27 @@ const demoChannels: Record<number, ExpressChannel[]> = {
 export function loadExpressAccountSettings(): ExpressAccountSettings {
   try {
     const saved = localStorage.getItem(storageKey);
-    if (saved) return JSON.parse(saved) as ExpressAccountSettings;
+    if (saved) {
+      const settings = JSON.parse(saved) as ExpressAccountSettings | null;
+      if (settings && Array.isArray(settings.accounts)) {
+        if ((settings.version ?? 1) >= settingsVersion) return settings;
+
+        const hasUparcel = settings.accounts.some((account) =>
+          account.id === uparcelAccount.id || getExpressPlatformName(account.platform) === uparcelAccount.platform,
+        );
+        return {
+          ...settings,
+          version: settingsVersion,
+          accounts: hasUparcel ? settings.accounts : [...settings.accounts, uparcelAccount],
+        };
+      }
+    }
   } catch {
     // The demo remains usable if browser storage is unavailable.
   }
   return {
-    accounts: seedPlatforms.map(([platform, enabled, weightType = '重量'], index) => ({
+    version: settingsVersion,
+    accounts: [...seedPlatforms.map(([platform, enabled, weightType = '重量'], index): ExpressAccount => ({
       id: `demo-${index + 1}`,
       platform,
       enabled,
@@ -55,7 +94,7 @@ export function loadExpressAccountSettings(): ExpressAccountSettings {
       automatic: false,
       channels: demoChannels[index] ?? [],
       postalPrefixes: [],
-    })),
+    })), uparcelAccount],
     useSystemRules: true,
     unsupportedWarehouses: [],
   };

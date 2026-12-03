@@ -1,29 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, Search, Settings2 } from 'lucide-react';
+import { uparcelExpressConfig } from './expressAccountSettings';
+import type { ExpressOrderRow } from './expressOrderRecords';
 
 interface ExpressOrderPageProps {
   addToast: (msg: string, type: 'success' | 'info' | 'warning') => void;
-}
-
-interface ExpressOrderRow {
-  waybillNo: string;
-  customerOrderNo: string;
-  platform: string;
-  businessUnit: string;
-  expressType: string;
-  customerName: string;
-  shippingAccount: string;
-  service: string;
-  recipient: string;
-  destination: string;
-  zipCode: string;
-  pieces: number;
-  weight: string;
-  declaredValue: string;
-  currency: string;
-  remote: string;
-  error: string;
-  createTime: string;
+  uparcelOrders: ExpressOrderRow[];
 }
 
 const expressRows: ExpressOrderRow[] = [
@@ -75,8 +57,35 @@ const expressRows: ExpressOrderRow[] = [
   createTime: String(createTime),
 }));
 
-export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
+const mockUparcelOrders = [
+  {
+    waybillNo: 'MOCK-UP-001', customerOrderNo: 'DEMO-US-001', businessUnit: '深圳天图', customerName: '美线演示客户 A',
+    service: 'UPS Ground', recipient: 'ONT8', destination: '美国', zipCode: '92551', pieces: 3, weight: '24.6',
+    declaredValue: '180', currency: 'USD', createTime: '2026-12-03 09:18:25',
+  },
+  {
+    waybillNo: 'MOCK-UP-002', customerOrderNo: 'DEMO-US-002', businessUnit: '广州天图', customerName: '美线演示客户 B',
+    service: 'FedEx Ground', recipient: 'ABE2', destination: '美国', zipCode: '18031', pieces: 1, weight: '5.8',
+    declaredValue: '65', currency: 'USD', createTime: '2026-12-03 09:12:40',
+  },
+  {
+    waybillNo: 'MOCK-UP-003', customerOrderNo: 'DEMO-CA-001', businessUnit: '深圳天图', customerName: '美线演示客户 C',
+    service: 'UPS Standard', recipient: 'YYZ7', destination: '加拿大', zipCode: 'L6Y 6L5', pieces: 2, weight: '18.2',
+    declaredValue: '120', currency: 'CAD', createTime: '2026-12-03 09:05:16',
+  },
+].map((row): ExpressOrderRow => ({ ...uparcelExpressConfig, remote: '否', error: '', ...row }));
+
+const platformOptions = [...new Set([uparcelExpressConfig.platform, ...expressRows.map((row) => row.platform)])];
+
+export default function ExpressOrderPage({ addToast, uparcelOrders }: ExpressOrderPageProps) {
   const [activeTab, setActiveTab] = useState('待处理');
+  const [platform, setPlatform] = useState('');
+  const showPendingOrders = activeTab === '待处理' || activeTab === '全部';
+  const pendingUparcelOrders = [...uparcelOrders, ...mockUparcelOrders];
+  const rows = [
+    ...(showPendingOrders ? pendingUparcelOrders : []),
+    ...expressRows,
+  ].filter((row) => !platform || row.platform === platform);
 
   return (
     <div className="flex-1 overflow-auto bg-slate-100 p-4 font-sans text-slate-700 max-h-[calc(100vh-3rem)]">
@@ -92,7 +101,7 @@ export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
             <Search className="h-3.5 w-3.5" />
             查询
           </button>
-          <button type="button" onClick={() => addToast('已重置快递单筛选条件', 'info')} className="h-8 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">重置</button>
+          <button type="button" onClick={() => { setPlatform(''); addToast('已重置快递单筛选条件', 'info'); }} className="h-8 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">重置</button>
           <button type="button" onClick={() => addToast('高级筛选已展开', 'info')} className="flex h-8 items-center justify-center gap-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">
             <ChevronDown className="h-3.5 w-3.5" />
             展开
@@ -103,11 +112,11 @@ export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
       <div className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-8 border-b border-slate-200 text-xs font-bold">
           {[
-            ['待处理', 95],
+            ['待处理', 95 + pendingUparcelOrders.length],
             ['待生成标签', 1],
             ['已生成标签', 81],
             ['已取消', 303],
-            ['全部', 480],
+            ['全部', 480 + pendingUparcelOrders.length],
           ].map(([tab, count]) => (
             <button
               key={String(tab)}
@@ -128,6 +137,13 @@ export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
               批量操作
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
+            <label className="flex items-center gap-2 text-xs font-semibold">
+              <span>打单平台</span>
+              <select value={platform} onChange={(event) => setPlatform(event.target.value)} className="h-8 rounded border border-slate-300 bg-white px-2 font-normal">
+                <option value="">全部平台</option>
+                {platformOptions.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
           </div>
           <button type="button" onClick={() => addToast('表头列设置功能为展示', 'info')} className="rounded bg-[#004bb1] p-2 text-white hover:bg-[#003b91]" aria-label="表头设置">
             <Settings2 className="h-4 w-4" />
@@ -161,8 +177,8 @@ export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
               </tr>
             </thead>
             <tbody>
-              {expressRows.map((row) => (
-                <tr key={`${row.waybillNo}-${row.customerOrderNo}`} className="h-8 text-slate-700 hover:bg-blue-50/30">
+              {rows.map((row) => (
+                <tr key={`${row.platform}-${row.waybillNo}-${row.customerOrderNo}`} className="h-8 text-slate-700 hover:bg-blue-50/30">
                   <td className="border border-slate-200 px-2 text-center"><input type="checkbox" readOnly className="h-3.5 w-3.5 rounded border-slate-300" /></td>
                   <td className="border border-slate-200 px-3 text-center font-mono truncate" title={row.waybillNo}>{row.waybillNo}</td>
                   <td className="border border-slate-200 px-3 text-center font-mono truncate" title={row.customerOrderNo}>{row.customerOrderNo}</td>
@@ -170,7 +186,7 @@ export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
                   <td className="border border-slate-200 px-3 text-center">{row.businessUnit}</td>
                   <td className="border border-slate-200 px-3 text-center">{row.expressType}</td>
                   <td className="border border-slate-200 px-3 text-center truncate" title={row.customerName}>{row.customerName}</td>
-                  <td className="border border-slate-200 px-3 text-center truncate" title={row.shippingAccount}>{row.shippingAccount}</td>
+                  <td className={`border border-slate-200 px-3 text-center ${row.platform === uparcelExpressConfig.platform ? 'break-all' : 'truncate'}`} title={row.shippingAccount}>{row.shippingAccount}</td>
                   <td className="border border-slate-200 px-3 text-center truncate" title={row.service}>{row.service}</td>
                   <td className="border border-slate-200 px-3 text-center">{row.recipient}</td>
                   <td className="border border-slate-200 px-3 text-center">{row.destination}</td>
@@ -188,12 +204,13 @@ export default function ExpressOrderPage({ addToast }: ExpressOrderPageProps) {
                   </td>
                 </tr>
               ))}
+              {rows.length === 0 && <tr><td colSpan={20} className="py-10 text-center text-slate-500">没有匹配的快递单</td></tr>}
             </tbody>
           </table>
         </div>
 
         <div className="flex items-center justify-end gap-5 border-t border-slate-100 px-2 py-3 text-xs text-slate-600">
-          <span>共 95 条</span>
+          <span>共 {platform ? rows.length : 95 + (showPendingOrders ? pendingUparcelOrders.length : 0)} 条</span>
           <select className="h-8 rounded border border-slate-300 bg-white px-3 outline-none">
             <option>100条/页</option>
             <option>50条/页</option>

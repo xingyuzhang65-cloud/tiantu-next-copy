@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Waybill } from '../types';
-import type { ExpressAccountSettings } from './expressAccountSettings';
+import { getExpressPlatformName, uparcelExpressConfig, type ExpressAccountSettings, type ExpressChannel } from './expressAccountSettings';
 import { getWaybillCustomerOrderNo } from './reservationWaybillLinks';
 import { reservationMockWaybillDetails } from './reservationWaybillMocks';
 
@@ -10,6 +10,7 @@ interface Props {
   settings: ExpressAccountSettings;
   onClose: () => void;
   onExport: (rows: (string | number)[][]) => void;
+  onCreateUparcelOrders: (waybills: Waybill[], channels: ExpressChannel[]) => boolean;
 }
 
 const initialFilters = { platform: '', carrier: '', port: '', country: '' };
@@ -20,7 +21,7 @@ const cell = 'border-b border-r border-slate-200 px-3 py-2 last:border-r-0';
 const unique = (items: string[]) => [...new Set(items.filter(Boolean))];
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
 
-export default function NorthAmericanExpressDrawer({ waybills, settings, onClose, onExport }: Props) {
+export default function NorthAmericanExpressDrawer({ waybills, settings, onClose, onExport, onCreateUparcelOrders }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const selectAll = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -36,13 +37,14 @@ export default function NorthAmericanExpressDrawer({ waybills, settings, onClose
   const accounts = settings.accounts.filter((account) => account.enabled);
   const channels = accounts.flatMap((account) => account.channels.map((channel) => ({ ...channel, account })));
   const available = applied ? channels.filter((channel) => (
-    (!applied.platform || channel.account.platform === applied.platform) &&
+    (!applied.platform || getExpressPlatformName(channel.account.platform) === applied.platform) &&
     (!applied.carrier || channel.carrier === applied.carrier) &&
     (!applied.port || channel.port === applied.port) &&
     (!applied.country || channel.country === applied.country)
   )) : [];
+  const isUparcel = filters.platform === uparcelExpressConfig.platform;
   const options = {
-    platform: unique(accounts.map((account) => account.platform)),
+    platform: unique(accounts.map((account) => getExpressPlatformName(account.platform))),
     carrier: unique(channels.map((channel) => channel.carrier)),
     port: unique(channels.map((channel) => channel.port)),
     country: unique([...channels.map((channel) => channel.country), ...waybills.map((waybill) => waybill.country)]),
@@ -118,7 +120,24 @@ export default function NorthAmericanExpressDrawer({ waybills, settings, onClose
                   </select>
                 </label>
               ))}
-              <div className="col-span-full flex justify-end"><button type="submit" className={primary}>查询</button></div>
+              {isUparcel && (
+                <dl className="col-span-full flex flex-wrap gap-x-6 gap-y-2">
+                  <div className="flex items-baseline gap-2"><dt>快递类型</dt><dd>{uparcelExpressConfig.expressType}</dd></div>
+                  <div className="flex min-w-0 items-baseline gap-2"><dt className="shrink-0">发货账号</dt><dd className="break-all">{uparcelExpressConfig.shippingAccount}</dd></div>
+                </dl>
+              )}
+              <div className="col-span-full flex justify-end gap-2">
+                <button type="submit" className={isUparcel ? secondary : primary}>查询</button>
+                {isUparcel && (
+                  <button type="button" className={primary} onClick={() => {
+                    const matchingChannels = available.filter((channel) =>
+                      getExpressPlatformName(channel.account.platform) === uparcelExpressConfig.platform
+                      && selectedChannels.includes(channel.id),
+                    );
+                    if (onCreateUparcelOrders(waybills, matchingChannels)) close();
+                  }}>创建待处理快递单</button>
+                )}
+              </div>
             </form>
 
             <div className="mb-5 space-y-3">

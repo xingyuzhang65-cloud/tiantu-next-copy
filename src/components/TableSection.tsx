@@ -9,13 +9,14 @@ import { Waybill, SearchParams, OrderType, WaybillAttachment, WaybillChangeLog, 
 import WaybillPickingEditor from './WaybillPickingEditor';
 import WaybillOtherInformation from './WaybillOtherInformation';
 import NorthAmericanExpressDrawer from './NorthAmericanExpressDrawer';
-import type { ExpressAccountSettings } from './expressAccountSettings';
+import type { ExpressAccountSettings, ExpressChannel } from './expressAccountSettings';
 import { getWaybillCustomerOrderNo, getWaybillIdentity, summarizeWaybillPicking } from './reservationWaybillLinks';
 import { reservationPickingStore } from './reservationPickingStore';
 import { addExpressCreationRecords, expressLineTabs, ExpressOrderCreationWorkspace, type ExpressCreationRecord, type ExpressLineTab, type ExpressWorkspaceRow } from './OverseasTransitOrderPage';
 
 interface TableSectionProps {
   expressAccountSettings: ExpressAccountSettings;
+  onCreateUparcelOrders: (waybills: Waybill[], channels: ExpressChannel[]) => boolean;
   showWaybillExpressActions: boolean;
   waybills: Waybill[];
   waybillLogs: WaybillChangeLog[];
@@ -234,6 +235,7 @@ const createZip = (entries: Array<{ name: string; data: Uint8Array }>) => {
 
 export default function TableSection({
   expressAccountSettings,
+  onCreateUparcelOrders,
   showWaybillExpressActions,
   waybills,
   waybillLogs,
@@ -3451,6 +3453,7 @@ export default function TableSection({
         <NorthAmericanExpressDrawer
           waybills={northAmericanWaybills}
           settings={expressAccountSettings}
+          onCreateUparcelOrders={onCreateUparcelOrders}
           onClose={() => {
             setNorthAmericanWaybills([]);
             expressMenuButtonRef.current?.focus();
