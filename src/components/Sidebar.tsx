@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileText, Warehouse, Box, ClipboardList, CreditCard,
   MessageSquareCode, BarChart3, Settings, Users,
@@ -13,7 +13,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProps) {
-  const [activeRail, setActiveRail] = useState('单据');
+  const [activeRail, setActiveRail] = useState(currentSubView === '快递账号' ? '配置' : '单据');
+  const [waybillConfigExpanded, setWaybillConfigExpanded] = useState(true);
   const [warningExpanded, setWarningExpanded] = useState(true);
   const [timelinessExpanded, setTimelinessExpanded] = useState(true);
   const [waybillExpanded, setWaybillExpanded] = useState(true);
@@ -22,6 +23,11 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
   const [warehouseTransferExpanded, setWarehouseTransferExpanded] = useState(true);
   const [configExpanded, setConfigExpanded] = useState(true);
   const [accountSettingsExpanded, setAccountSettingsExpanded] = useState(true);
+
+  useEffect(() => {
+    if (currentSubView === '快递账号') setActiveRail('配置');
+    if (currentSubView === '运单') setActiveRail('单据');
+  }, [currentSubView]);
 
   // Outer rail menu items
   const railItems = [
@@ -501,8 +507,24 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
             </div>
           )}
 
+          {activeRail === '配置' && (
+            <div className="space-y-1">
+              <button type="button" aria-expanded={waybillConfigExpanded} onClick={() => setWaybillConfigExpanded(!waybillConfigExpanded)} className="flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50">
+                <span className="flex items-center gap-2"><FileText className="h-4 w-4 text-blue-600" />运单配置</span>
+                {waybillConfigExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              </button>
+              {waybillConfigExpanded && (
+                <div className="ml-4 space-y-0.5 border-l border-slate-200 pl-2">
+                  <button type="button" id="submenu-item-快递账号" onClick={() => onSubViewChange('快递账号')} className={`flex w-full items-center gap-2 rounded px-3 py-1.5 text-xs transition-colors ${currentSubView === '快递账号' ? 'bg-blue-50 font-semibold text-blue-600' : 'text-slate-600 hover:bg-slate-200/50'}`}>
+                    <KeyRound className="h-3.5 w-3.5" /><span>快递账号</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Fallback for other rails without a configured submenu */}
-          {activeRail !== '订单' && activeRail !== '单据' && activeRail !== '产品' && activeRail !== '仓库' && activeRail !== '管理' && activeRail !== '营销' && (
+          {activeRail !== '配置' && activeRail !== '订单' && activeRail !== '单据' && activeRail !== '产品' && activeRail !== '仓库' && activeRail !== '管理' && activeRail !== '营销' && (
             <div className="px-3 py-4 text-center text-xs text-slate-400">
               暂无子菜单
             </div>

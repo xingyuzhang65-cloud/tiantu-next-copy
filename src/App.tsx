@@ -13,6 +13,8 @@ import OvertimeWaybillsPage from './components/OvertimeWaybillsPage';
 import OverseasTransitOrderPage from './components/OverseasTransitOrderPage';
 import OverseasWarehouseInterceptPage, { cancelInterceptsByWaybill, getCancelableInterceptWaybillIds, getActiveInterceptWaybillIds, initializeMockCancelableIntercepts, getInterceptInstructionRows } from './components/OverseasWarehouseInterceptPage';
 import ExpressOrderPage from './components/ExpressOrderPage';
+import ExpressAccountPage from './components/ExpressAccountPage';
+import { loadExpressAccountSettings, saveExpressAccountSettings, type ExpressAccountSettings } from './components/expressAccountSettings';
 import UserManagementPage from './components/UserManagementPage';
 import CustomerManagementPage, { type CustomerCreateSeed } from './components/CustomerManagementPage';
 import IntendedCustomerPage from './components/IntendedCustomerPage';
@@ -35,6 +37,7 @@ const workspaceHashByTab: Record<string, string> = {
   指令列表: '#instruction-list',
   暂存管理: '#overseas-storage',
   运单时效监控: '#overtime-waybills',
+  快递账号: '#express-accounts',
 };
 const initialWorkspaceTab = Object.keys(workspaceHashByTab).find(tab => workspaceHashByTab[tab] === location.hash) || '运单';
 const waybillInsuranceStorageKey = 'tiantu-waybill-buy-insurance-v1';
@@ -52,6 +55,7 @@ export default function App() {
   const [openTabs, setOpenTabs] = useState<string[]>(initialWorkspaceTab === '运单' ? ['运单', '常量管理'] : ['运单', '常量管理', initialWorkspaceTab]);
   const [currentTab, setCurrentTab] = useState<string>(initialWorkspaceTab);
   const [currentSubView, setCurrentSubView] = useState<string>(initialWorkspaceTab);
+  const [expressAccountSettings, setExpressAccountSettings] = useState(loadExpressAccountSettings);
   const [customerCreateSeed, setCustomerCreateSeed] = useState<CustomerCreateSeed | null>(null);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('塘厦仓');
 
@@ -581,6 +585,17 @@ export default function App() {
     return true;
   };
 
+  const updateExpressAccountSettings = (settings: ExpressAccountSettings) => {
+    try {
+      saveExpressAccountSettings(settings);
+    } catch {
+      addToast('快递账号配置保存失败，请检查浏览器存储后重试', 'warning');
+      return false;
+    }
+    setExpressAccountSettings(settings);
+    return true;
+  };
+
   const navigateToView = (view: string) => {
     setCurrentSubView(view);
     setOpenTabs(tabs => tabs.includes(view) ? tabs : [...tabs, view]);
@@ -622,6 +637,8 @@ export default function App() {
         {/* Inner page router/view switch by Tabs */}
         {currentTab === '运单' || currentTab === '跟单运单' || currentTab === '业务运单' ? (
           <TableSection
+            expressAccountSettings={expressAccountSettings}
+            showWaybillExpressActions={currentTab === '运单'}
             waybills={waybills}
             waybillLogs={waybillLogs}
             onAddWaybillClick={(orderType: OrderType) => {
@@ -673,6 +690,8 @@ export default function App() {
           <BillOfLadingPage addToast={addToast} />
         ) : currentTab === '快递单' ? (
           <ExpressOrderPage addToast={addToast} />
+        ) : currentTab === '快递账号' ? (
+          <ExpressAccountPage settings={expressAccountSettings} onChange={updateExpressAccountSettings} />
         ) : currentTab === '仓库出货' ? (
           <WarehouseShipmentPage addToast={addToast} />
         ) : currentTab === '海外中转单管理' ? (

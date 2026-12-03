@@ -601,7 +601,8 @@ const required = <span className="text-red-500">* </span>;
 type LifecycleTimeKey = 'orderedAt' | 'outboundAt' | 'signedAt';
 type LifecycleTimeValues = Partial<Record<LifecycleTimeKey, string | undefined>>;
 
-type ExpressLineTab = '美线打单' | '欧线打单';
+export const expressLineTabs = ['美线打单', '欧线打单'] as const;
+export type ExpressLineTab = typeof expressLineTabs[number];
 
 type ExpressBatchConfig = {
   platform: string;
@@ -615,7 +616,7 @@ type ExpressBatchConfig = {
   taxNumber: string;
 };
 
-type ExpressCreationRecord = {
+export type ExpressCreationRecord = {
   line: ExpressLineTab;
   trackingNo: string;
   platform: string;
@@ -623,6 +624,20 @@ type ExpressCreationRecord = {
   service: string;
   createdAt: string;
 };
+
+export interface ExpressWorkspaceRow {
+  key: string;
+  id: string;
+  fbaCode: string;
+  customerName: string;
+  destination: string;
+  warehouseCode?: string;
+  packages: number;
+  weight: string;
+  orderType?: string;
+  channel: string;
+  address: Pick<AddressFormState, 'consignee' | 'zipCode' | 'city' | 'state' | 'addressDetail'>;
+}
 
 type IdentifierSearchKey = 'inboundNo' | 'shipmentId' | 'referenceId';
 type OrderFilterKey = IdentifierSearchKey | 'overseasWarehouseArrivalStatus' | 'reconciliationStatus' | 'deliveryMethod' | 'releaseInstruction';
@@ -983,7 +998,7 @@ const formatDateTime = (date = new Date()) => {
 
 const europeanDestinationPattern = /英国|德国|法国|意大利|西班牙|荷兰|比利时|波兰|捷克|奥地利|爱尔兰|葡萄牙|瑞典|丹麦|芬兰|挪威|瑞士|欧洲|欧线/i;
 
-const getExpressLine = (row: OverseasTransitRow): ExpressLineTab => (
+const getExpressLine = (row: ExpressWorkspaceRow): ExpressLineTab => (
   europeanDestinationPattern.test(`${row.destination} ${row.channel}`) ? '欧线打单' : '美线打单'
 );
 
@@ -1027,11 +1042,11 @@ const expressServiceOptions: Record<ExpressLineTab, string[]> = {
   欧线打单: ['EU UPS Standard', 'DPD Classic', 'DHL Parcel Connect'],
 };
 
-const getExpressValidationMessage = (row: OverseasTransitRow) => {
-  const address = getParentStorageAddressForm(row);
+const getExpressValidationMessage = (row: ExpressWorkspaceRow, isWaybill: boolean) => {
+  const { address } = row;
   const missing: string[] = [];
   if (!row.destination) missing.push('目的国家');
-  if (!row.warehouseCode) missing.push('仓库代码');
+  if (!row.warehouseCode && !isWaybill) missing.push('仓库代码');
   if (!address.consignee) missing.push('收件人');
   if (!address.zipCode) missing.push('邮编');
   if (!address.city || !address.addressDetail) missing.push('详细地址');
@@ -1040,20 +1055,50 @@ const getExpressValidationMessage = (row: OverseasTransitRow) => {
   return missing.length > 0 ? `缺少${missing.join('、')}` : '';
 };
 
-function ExpressOrderCreationWorkspace({
+export function addExpressCreationRecords(
+  records: Record<string, ExpressCreationRecord>,
+  rows: ExpressWorkspaceRow[],
+  line: ExpressLineTab,
+  config: ExpressBatchConfig,
+) {
+  const createdAt = formatDateTime();
+  const compactTimestamp = createdAt.replace(/\D/g, '').slice(2);
+  const next = { ...records };
+  rows.forEach(({ key }, index) => {
+    if (next[key]) return;
+    const orderSuffix = key.replace(/\D/g, '').slice(-5).padStart(5, '0');
+    next[key] = {
+      line,
+      trackingNo: `${line === '美线打单' ? 'US' : 'EU'}${compactTimestamp}${orderSuffix}${String(index + 1).padStart(2, '0')}`,
+      platform: config.platform,
+      shippingAccount: config.shippingAccount,
+      service: config.service,
+      createdAt,
+    };
+  });
+  return next;
+}
+
+export function ExpressOrderCreationWorkspace({
   rows,
   records,
   addToast,
   onClose,
   onCreate,
+  initialLine,
+  waybillStatus,
 }: {
-  rows: OverseasTransitRow[];
+  rows: ExpressWorkspaceRow[];
   records: Record<string, ExpressCreationRecord>;
   addToast: OverseasTransitOrderPageProps['addToast'];
   onClose: () => void;
-  onCreate: (rowsToCreate: OverseasTransitRow[], line: ExpressLineTab, config: ExpressBatchConfig) => void;
+  onCreate: (rowsToCreate: ExpressWorkspaceRow[], line: ExpressLineTab, config: ExpressBatchConfig) => void;
+  initialLine?: ExpressLineTab;
+  waybillStatus?: string;
 }) {
-  const [activeLine, setActiveLine] = useState<ExpressLineTab>(() => getExpressLine(rows[0]));
+  const isWaybill = waybillStatus !== undefined;
+  const orderLabel = isWaybill ? '运单' : '子单';
+  const [activeLine, setActiveLine] = useState<ExpressLineTab>(() => initialLine ?? getExpressLine(rows[0]));
   const [keyword, setKeyword] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -1062,8 +1107,8 @@ function ExpressOrderCreationWorkspace({
     欧线打单: { ...expressConfigDefaults.欧线打单 },
   }));
   const [selectedKeys, setSelectedKeys] = useState<string[]>(() => rows
-    .filter((row) => !records[getOrderKey(row)] && !getExpressValidationMessage(row))
-    .map(getOrderKey));
+    .filter((row) => !records[row.key] && !getExpressValidationMessage(row, isWaybill))
+    .map((row) => row.key));
 
   const lineCounts = {
     美线打单: rows.filter((row) => getExpressLine(row) === '美线打单').length,
@@ -1073,23 +1118,23 @@ function ExpressOrderCreationWorkspace({
   const activeConfig = configs[activeLine];
   const warehouseOptions = Array.from(new Set(lineRows.map((row) => row.warehouseCode || '').filter(Boolean)));
   const visibleRows = lineRows.filter((row) => {
-    const record = records[getOrderKey(row)];
-    const validationMessage = getExpressValidationMessage(row);
+    const record = records[row.key];
+    const validationMessage = getExpressValidationMessage(row, isWaybill);
     const rowStatus = record ? '已创建' : validationMessage ? '资料异常' : '待创建';
     const normalizedKeyword = keyword.trim().toLowerCase();
-    const matchesKeyword = !normalizedKeyword || [getOrderKey(row), row.id, row.fbaCode, row.customerName, row.warehouseCode || '']
+    const matchesKeyword = !normalizedKeyword || [row.key, row.id, row.fbaCode, row.customerName, row.warehouseCode || '']
       .some((value) => value.toLowerCase().includes(normalizedKeyword));
     return matchesKeyword
       && (!warehouseFilter || row.warehouseCode === warehouseFilter)
       && (!statusFilter || rowStatus === statusFilter);
   });
   const selectableVisibleKeys = visibleRows
-    .filter((row) => !records[getOrderKey(row)] && !getExpressValidationMessage(row))
-    .map(getOrderKey);
-  const selectedCurrentRows = lineRows.filter((row) => selectedKeys.includes(getOrderKey(row)) && !records[getOrderKey(row)] && !getExpressValidationMessage(row));
+    .filter((row) => !records[row.key] && !getExpressValidationMessage(row, isWaybill))
+    .map((row) => row.key);
+  const selectedCurrentRows = lineRows.filter((row) => selectedKeys.includes(row.key) && !records[row.key] && !getExpressValidationMessage(row, isWaybill));
   const totalPackages = rows.reduce((sum, row) => sum + row.packages, 0);
   const totalWeight = rows.reduce((sum, row) => sum + (Number(row.weight.replace(/[^\d.]/g, '')) || 0), 0);
-  const activeCreatedCount = lineRows.filter((row) => records[getOrderKey(row)]).length;
+  const activeCreatedCount = lineRows.filter((row) => records[row.key]).length;
 
   const updateConfig = (field: keyof ExpressBatchConfig, value: string) => {
     setConfigs((prev) => ({ ...prev, [activeLine]: { ...prev[activeLine], [field]: value } }));
@@ -1114,11 +1159,11 @@ function ExpressOrderCreationWorkspace({
       return;
     }
     if (selectedCurrentRows.length === 0) {
-      addToast(`请先勾选${activeLine}中需要创建的子单`, 'warning');
+      addToast(`请先勾选${activeLine}中需要创建的${orderLabel}`, 'warning');
       return;
     }
     onCreate(selectedCurrentRows, activeLine, activeConfig);
-    const createdKeys = new Set(selectedCurrentRows.map(getOrderKey));
+    const createdKeys = new Set(selectedCurrentRows.map((row) => row.key));
     setSelectedKeys((prev) => prev.filter((key) => !createdKeys.has(key)));
   };
 
@@ -1131,16 +1176,16 @@ function ExpressOrderCreationWorkspace({
 
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/45 p-5">
-      <div className="flex h-[94vh] w-[96vw] max-w-[1800px] flex-col overflow-hidden rounded-md bg-slate-100 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="创建快递单" className="flex h-[94vh] w-[96vw] max-w-[1800px] flex-col overflow-hidden rounded-md bg-slate-100 shadow-2xl">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
           <div className="flex items-center gap-4">
             <span className="flex h-8 w-8 items-center justify-center rounded bg-blue-50 text-[#004bb1]"><Printer className="h-4 w-4" /></span>
             <div>
               <div className="flex items-center gap-3">
                 <h2 className="text-base font-bold text-slate-950">创建快递单</h2>
-                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#004bb1]">来源：海外中转单 · 已确认</span>
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#004bb1]">{isWaybill ? `运单 · ${waybillStatus}` : '来源：海外中转单 · 已确认'}</span>
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-500">已选 {rows.length} 条子单 · {totalPackages} 箱 · {totalWeight.toFixed(1)}kg；创建后原单仍保留在已确认。</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">{isWaybill ? `已选 ${rows.length} 票运单 · ${totalPackages} 箱 · 本地打单演示` : `已选 ${rows.length} 条子单 · ${totalPackages} 箱 · ${totalWeight.toFixed(1)}kg；创建后原单仍保留在已确认。`}</p>
             </div>
           </div>
           <button type="button" onClick={onClose} className="rounded p-1.5 text-slate-500 hover:bg-slate-100" aria-label="关闭创建快递单"><X className="h-5 w-5" /></button>
@@ -1148,8 +1193,8 @@ function ExpressOrderCreationWorkspace({
 
         <div className="shrink-0 border-b border-slate-200 bg-white px-6">
           <div className="flex h-12 items-end gap-10 text-xs font-bold">
-            {(['美线打单', '欧线打单'] as const).map((line) => (
-              <button key={line} type="button" onClick={() => setActiveLine(line)} className={`relative h-12 px-2 ${activeLine === line ? 'text-[#004bb1]' : 'text-slate-600 hover:text-[#004bb1]'}`}>
+            {(isWaybill && initialLine ? [initialLine] : expressLineTabs).map((line) => (
+              <button key={line} type="button" aria-pressed={activeLine === line} onClick={() => setActiveLine(line)} className={`relative h-12 px-2 ${activeLine === line ? 'text-[#004bb1]' : 'text-slate-600 hover:text-[#004bb1]'}`}>
                 {line}（{lineCounts[line]}）
                 {activeLine === line && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#004bb1]" />}
               </button>
@@ -1162,7 +1207,7 @@ function ExpressOrderCreationWorkspace({
             <div className="grid grid-cols-1 items-end gap-3 text-xs lg:grid-cols-[minmax(280px,2fr)_minmax(160px,1fr)_minmax(160px,1fr)_100px_100px]">
               <label className="min-w-0">
                 <span className="mb-1.5 block font-semibold text-slate-700">关键字</span>
-                <input value={keyword} onChange={(event) => setKeyword(event.target.value)} className={fieldClass} placeholder="海外仓运单号 / 头程运单号 / 客户" />
+                <input value={keyword} onChange={(event) => setKeyword(event.target.value)} className={fieldClass} placeholder={isWaybill ? '运单号 / 客户单号 / 客户' : '海外仓运单号 / 头程运单号 / 客户'} />
               </label>
               <label className="min-w-0">
                 <span className="mb-1.5 block font-semibold text-slate-700">仓库代码</span>
@@ -1191,7 +1236,7 @@ function ExpressOrderCreationWorkspace({
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h3 className="text-xs font-bold text-slate-900">{activeLine}批量配置</h3>
-                <p className="mt-1 text-[11px] text-slate-500">当前配置仅应用于本子 TAB 内勾选的待创建子单。</p>
+                <p className="mt-1 text-[11px] text-slate-500">当前配置仅应用于本页签内勾选的待创建{orderLabel}。</p>
               </div>
               <span className="rounded bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600">已勾选 {selectedCurrentRows.length} 条</span>
             </div>
@@ -1261,15 +1306,15 @@ function ExpressOrderCreationWorkspace({
                   <tr>
                     <th className="w-10 border border-slate-200 px-2 py-2 text-center"><input type="checkbox" checked={selectableVisibleKeys.length > 0 && selectableVisibleKeys.every((key) => selectedKeys.includes(key))} onChange={toggleAllVisibleRows} className="h-3.5 w-3.5 rounded border-slate-300" /></th>
                     <th className="w-24 border border-slate-200 px-3 py-2 text-center">校验 / 状态</th>
-                    <th className="w-52 border border-slate-200 px-3 py-2 text-center">海外仓运单号</th>
-                    <th className="w-40 border border-slate-200 px-3 py-2 text-center">头程运单号</th>
+                    <th className="w-52 border border-slate-200 px-3 py-2 text-center">{isWaybill ? '运单号' : '海外仓运单号'}</th>
+                    <th className="w-40 border border-slate-200 px-3 py-2 text-center">{isWaybill ? '客户单号' : '头程运单号'}</th>
                     <th className="w-44 border border-slate-200 px-3 py-2 text-center">客户简称</th>
                     <th className="w-28 border border-slate-200 px-3 py-2 text-center">目的地 / 仓库</th>
                     <th className="w-64 border border-slate-200 px-3 py-2 text-center">收件人 / 地址</th>
                     <th className="w-24 border border-slate-200 px-3 py-2 text-center">邮编</th>
                     <th className="w-24 border border-slate-200 px-3 py-2 text-center">箱数 / 实重</th>
                     <th className="w-24 border border-slate-200 px-3 py-2 text-center">运单类型</th>
-                    <th className="w-40 border border-slate-200 px-3 py-2 text-center">尾程渠道</th>
+                    <th className="w-40 border border-slate-200 px-3 py-2 text-center">{isWaybill ? '服务' : '尾程渠道'}</th>
                     <th className="w-32 border border-slate-200 px-3 py-2 text-center">打单平台</th>
                     <th className="w-44 border border-slate-200 px-3 py-2 text-center">发货账号 / 服务</th>
                     <th className="w-48 border border-slate-200 px-3 py-2 text-center">快递单号 / 创建时间</th>
@@ -1278,10 +1323,10 @@ function ExpressOrderCreationWorkspace({
                 </thead>
                 <tbody>
                   {visibleRows.map((row) => {
-                    const orderKey = getOrderKey(row);
+                    const orderKey = row.key;
                     const record = records[orderKey];
-                    const validationMessage = getExpressValidationMessage(row);
-                    const address = getParentStorageAddressForm(row);
+                    const validationMessage = getExpressValidationMessage(row, isWaybill);
+                    const { address } = row;
                     const disabled = !!record || !!validationMessage;
                     return (
                       <tr key={orderKey} className={`h-12 text-slate-700 hover:bg-blue-50/50 ${selectedKeys.includes(orderKey) ? 'bg-blue-50/30' : ''}`}>
@@ -1298,7 +1343,7 @@ function ExpressOrderCreationWorkspace({
                           )}
                         </td>
                         <td className="border border-slate-200 px-3 text-center font-mono font-semibold text-blue-600">{orderKey}</td>
-                        <td className="border border-slate-200 px-3 text-center font-mono">{row.id}</td>
+                        <td className="border border-slate-200 px-3 text-center font-mono">{row.id || '-'}</td>
                         <td className="border border-slate-200 px-3 text-center"><div className="truncate" title={row.customerName}>{row.customerName}</div></td>
                         <td className="border border-slate-200 px-3 text-center"><div>{row.destination}</div><div className="mt-1 font-mono text-slate-500">{row.warehouseCode || '-'}</div></td>
                         <td className="border border-slate-200 px-3">
@@ -1325,7 +1370,7 @@ function ExpressOrderCreationWorkspace({
                     );
                   })}
                   {visibleRows.length === 0 && (
-                    <tr><td colSpan={15} className="h-32 border border-slate-200 text-center text-slate-400">当前筛选条件下暂无{activeLine}子单</td></tr>
+                    <tr><td colSpan={15} className="h-32 border border-slate-200 text-center text-slate-400">当前筛选条件下暂无{activeLine}{orderLabel}</td></tr>
                   )}
                 </tbody>
               </table>
@@ -2137,25 +2182,8 @@ export default function OverseasTransitOrderPage({ addToast, activeNode = '待�
     addToast(`已载入 ${rows.length} 条已确认子单，并按目的国家分配至美线或欧线`, 'info');
   };
 
-  const createExpressOrders = (rowsToCreate: OverseasTransitRow[], line: ExpressLineTab, config: ExpressBatchConfig) => {
-    const createdAt = formatDateTime();
-    const compactTimestamp = createdAt.replace(/\D/g, '').slice(2);
-    setExpressRecordsByOrder((prev) => {
-      const next = { ...prev };
-      rowsToCreate.forEach((row, index) => {
-        const orderKey = getOrderKey(row);
-        const orderSuffix = orderKey.replace(/\D/g, '').slice(-5).padStart(5, '0');
-        next[orderKey] = {
-          line,
-          trackingNo: `${line === '美线打单' ? 'US' : 'EU'}${compactTimestamp}${orderSuffix}${String(index + 1).padStart(2, '0')}`,
-          platform: config.platform,
-          shippingAccount: config.shippingAccount,
-          service: config.service,
-          createdAt,
-        };
-      });
-      return next;
-    });
+  const createExpressOrders = (rowsToCreate: ExpressWorkspaceRow[], line: ExpressLineTab, config: ExpressBatchConfig) => {
+    setExpressRecordsByOrder((prev) => addExpressCreationRecords(prev, rowsToCreate, line, config));
     addToast(`已成功创建 ${rowsToCreate.length} 个${line}快递单，中转单仍保留在已确认`, 'success');
   };
 
@@ -4775,7 +4803,7 @@ export default function OverseasTransitOrderPage({ addToast, activeNode = '待�
 
       {expressWorkspaceRows.length > 0 && (
         <ExpressOrderCreationWorkspace
-          rows={expressWorkspaceRows}
+          rows={expressWorkspaceRows.map((row) => ({ ...row, key: getOrderKey(row), address: getParentStorageAddressForm(row) }))}
           records={expressRecordsByOrder}
           addToast={addToast}
           onCreate={createExpressOrders}

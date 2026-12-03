@@ -3,14 +3,20 @@ import {
   Search, RotateCcw, ChevronDown, ChevronUp, Plus, Trash2, 
   RefreshCw, Settings2, ShieldCheck, HelpCircle, ArrowUpDown,
   FileDown, Check, AlertOctagon, MapPin, X,
-  Copy, Printer, ShieldAlert, Paperclip, ClipboardList
+  Copy, Printer, ShieldAlert, Paperclip, ClipboardList, FilePlus
 } from 'lucide-react';
 import { Waybill, SearchParams, OrderType, WaybillAttachment, WaybillChangeLog, OverseasInterceptRequest } from '../types';
 import WaybillPickingEditor from './WaybillPickingEditor';
 import WaybillOtherInformation from './WaybillOtherInformation';
-import { getWaybillCustomerOrderNo } from './reservationWaybillLinks';
+import NorthAmericanExpressDrawer from './NorthAmericanExpressDrawer';
+import type { ExpressAccountSettings } from './expressAccountSettings';
+import { getWaybillCustomerOrderNo, getWaybillIdentity, summarizeWaybillPicking } from './reservationWaybillLinks';
+import { reservationPickingStore } from './reservationPickingStore';
+import { addExpressCreationRecords, expressLineTabs, ExpressOrderCreationWorkspace, type ExpressCreationRecord, type ExpressLineTab, type ExpressWorkspaceRow } from './OverseasTransitOrderPage';
 
 interface TableSectionProps {
+  expressAccountSettings: ExpressAccountSettings;
+  showWaybillExpressActions: boolean;
   waybills: Waybill[];
   waybillLogs: WaybillChangeLog[];
   onAddWaybillClick: (orderType: OrderType) => void;
@@ -227,6 +233,8 @@ const createZip = (entries: Array<{ name: string; data: Uint8Array }>) => {
 };
 
 export default function TableSection({
+  expressAccountSettings,
+  showWaybillExpressActions,
   waybills,
   waybillLogs,
   onAddWaybillClick,
@@ -300,6 +308,7 @@ export default function TableSection({
 
   // Active status tab filter
   const [activeStatusTab, setActiveStatusTab] = useState<string>('全部');
+  const canCreateExpressOrder = showWaybillExpressActions && ['已收货', '已确认', '转运中'].includes(activeStatusTab);
 
   // Applied filters state for search matching
   const [appliedFilters, setAppliedFilters] = useState<SearchParams>({
@@ -318,6 +327,21 @@ export default function TableSection({
   // Waybill change log modal
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [printLabelMenuOpen, setPrintLabelMenuOpen] = useState(false);
+  const [expressMenuOpen, setExpressMenuOpen] = useState(false);
+  const expressMenuRef = useRef<HTMLDivElement>(null);
+  const expressMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const expressMenuId = useId();
+  const [northAmericanWaybills, setNorthAmericanWaybills] = useState<Waybill[]>([]);
+  const [expressWorkspace, setExpressWorkspace] = useState<{ line: ExpressLineTab; status: string; rows: ExpressWorkspaceRow[] } | null>(null);
+  const [expressRecords, setExpressRecords] = useState<Record<string, ExpressCreationRecord>>({});
+  useEffect(() => {
+    if (!expressMenuOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!expressMenuRef.current?.contains(event.target as Node)) setExpressMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, [expressMenuOpen]);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuButtonRef = useRef<HTMLButtonElement>(null);
@@ -467,6 +491,42 @@ export default function TableSection({
     ? waybills.filter(item => selectedIds.includes(item.id))
     : sortedWaybills;
   const selectedPrintWaybills = waybills.filter(item => selectedIds.includes(item.id));
+  const openExpressWorkspace = (line: ExpressLineTab) => {
+    setExpressMenuOpen(false);
+    expressMenuButtonRef.current?.focus();
+    const currentWaybills = sortedWaybills.filter((waybill) => selectedIds.includes(waybill.id));
+    if (!currentWaybills.length) {
+      addToast('请先勾选当前状态下需要创建快递单的运单', 'warning');
+      return;
+    }
+    if (line === '美线打单') {
+      setNorthAmericanWaybills(currentWaybills);
+      return;
+    }
+    const { records } = reservationPickingStore.getSnapshot();
+    const rows = currentWaybills.map((waybill): ExpressWorkspaceRow => {
+      const { weight } = summarizeWaybillPicking(getWaybillIdentity(waybill), records);
+      return {
+        key: waybill.id,
+        id: getWaybillCustomerOrderNo(waybill),
+        fbaCode: waybill.fbaCode,
+        customerName: waybill.customerName || '',
+        destination: waybill.country,
+        warehouseCode: waybill.warehouseCode,
+        packages: waybill.packagesCount,
+        weight: weight ? `${weight}kg` : '-',
+        channel: waybill.carrier,
+        address: {
+          consignee: waybill.consignee || '',
+          zipCode: waybill.zipCode,
+          city: waybill.city || '',
+          state: waybill.state || '',
+          addressDetail: [waybill.address1, waybill.address2, waybill.address3].filter(Boolean).join(', '),
+        },
+      };
+    });
+    setExpressWorkspace({ line, status: activeStatusTab, rows });
+  };
   const systemLabelWatermarks = Array.from({ length: 28 }, (_, index) => index);
 
   // Paginated partition
@@ -1604,6 +1664,7 @@ export default function TableSection({
                 key={tab.id}
                 type="button"
                 onClick={() => {
+                  setExpressMenuOpen(false);
                   setActiveStatusTab(tab.id);
                   addToast(`已应用状态过滤: ${tab.label}`, 'info');
                 }}
@@ -1725,6 +1786,49 @@ export default function TableSection({
               </div>
             )}
           </div>
+
+          {canCreateExpressOrder && (
+            <div
+              ref={expressMenuRef}
+              className="relative"
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setExpressMenuOpen(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && expressMenuOpen) {
+                  setExpressMenuOpen(false);
+                  expressMenuButtonRef.current?.focus();
+                }
+              }}
+            >
+              <button
+                ref={expressMenuButtonRef}
+                type="button"
+                aria-expanded={expressMenuOpen}
+                aria-controls={expressMenuOpen ? expressMenuId : undefined}
+                onClick={() => {
+                  setPrintLabelMenuOpen(false);
+                  setExportMenuOpen(false);
+                  setBatchMenuOpen(false);
+                  setExpressMenuOpen((open) => !open);
+                }}
+                className="flex items-center gap-1 rounded bg-[#004bb1] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-[#003b91]"
+              >
+                <FilePlus className="h-3.5 w-3.5" />
+                <span>创建快递单</span>
+                <ChevronDown className="h-3 w-3" />
+              </button>
+              {expressMenuOpen && (
+                <div id={expressMenuId} className="absolute left-0 top-full z-50 mt-1 min-w-24 rounded-sm border border-slate-200 bg-white py-1 shadow-lg">
+                  {expressLineTabs.map((line) => (
+                    <button key={line} type="button" onClick={() => openExpressWorkspace(line)} className="block w-full whitespace-nowrap px-3 py-1.5 text-left text-[11px] text-slate-700 hover:bg-blue-50 hover:text-[#004bb1] focus-visible:bg-blue-50">
+                      {line}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 批量操作 */}
           <div className="relative">
@@ -1950,14 +2054,15 @@ export default function TableSection({
             打印入仓单
           </button>
 
-          {/* 欧线打单 */}
-          <button
-            type="button"
-            onClick={() => addToast('正在针对欧洲自建中转仓位调配 DPD 联运打单程序...', 'info')}
-            className="rounded bg-[#004bb1] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#003b91] transition-all"
-          >
-            欧线打单
-          </button>
+          {!showWaybillExpressActions && (
+            <button
+              type="button"
+              onClick={() => addToast('正在针对欧洲自建中转仓位调配 DPD 联运打单程序...', 'info')}
+              className="rounded bg-[#004bb1] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#003b91] transition-all"
+            >
+              欧线打单
+            </button>
+          )}
 
           {/* 同步FBA */}
           <button
@@ -3340,6 +3445,39 @@ export default function TableSection({
             <button type="button" disabled={batchInsurance.buyInsurance === null} onClick={saveBatchInsurance} className="rounded bg-[#004bb1] px-5 py-1.5 text-xs font-bold text-white enabled:hover:bg-[#003b91] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">保存</button>
           </div>
         </dialog>
+      )}
+
+      {northAmericanWaybills.length > 0 && canCreateExpressOrder && (
+        <NorthAmericanExpressDrawer
+          waybills={northAmericanWaybills}
+          settings={expressAccountSettings}
+          onClose={() => {
+            setNorthAmericanWaybills([]);
+            expressMenuButtonRef.current?.focus();
+          }}
+          onExport={(rows) => {
+            const csv = rows.map((row) => row.map((value) => csvCell(typeof value === 'string' && /^[\s]*[=+@-]/.test(value) ? "'" + value : value)).join(',')).join('\r\n');
+            downloadTextFile('美线打单试算.csv', '\uFEFF' + csv);
+          }}
+        />
+      )}
+
+      {expressWorkspace && canCreateExpressOrder && (
+        <ExpressOrderCreationWorkspace
+          rows={expressWorkspace.rows}
+          records={expressRecords}
+          addToast={addToast}
+          initialLine={expressWorkspace.line}
+          waybillStatus={expressWorkspace.status}
+          onCreate={(rows, line, config) => {
+            setExpressRecords((records) => addExpressCreationRecords(records, rows, line, config));
+            addToast(`已生成 ${rows.length} 个${line}演示快递单`, 'success');
+          }}
+          onClose={() => {
+            setExpressWorkspace(null);
+            expressMenuButtonRef.current?.focus();
+          }}
+        />
       )}
 
       {/* ─── Waybill Change Log Modal ───────────────────────────────────── */}
