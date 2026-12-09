@@ -12,8 +12,11 @@ interface SidebarProps {
   onSubViewChange: (view: string) => void;
 }
 
+const receivableViews = ['应收明细', '应收费用', '应收对账单'];
+
 export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProps) {
-  const [activeRail, setActiveRail] = useState(currentSubView === '快递账号' ? '配置' : '单据');
+  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : currentSubView === '快递账号' ? '配置' : '单据');
+  const [receivablesExpanded, setReceivablesExpanded] = useState(true);
   const [waybillConfigExpanded, setWaybillConfigExpanded] = useState(true);
   const [warningExpanded, setWarningExpanded] = useState(true);
   const [timelinessExpanded, setTimelinessExpanded] = useState(true);
@@ -25,7 +28,12 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
   const [accountSettingsExpanded, setAccountSettingsExpanded] = useState(true);
 
   useEffect(() => {
+    if (receivableViews.includes(currentSubView)) {
+      setActiveRail('财务');
+      setReceivablesExpanded(true);
+    }
     if (currentSubView === '快递账号') setActiveRail('配置');
+    if (currentSubView === '客户') setActiveRail('管理');
     if (currentSubView === '运单') setActiveRail('单据');
   }, [currentSubView]);
 
@@ -71,6 +79,10 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
                   }
                   if (item.name === '管理') {
                     onSubViewChange('用户');
+                  }
+                  if (item.name === '财务') {
+                    setReceivablesExpanded(true);
+                    if (!receivableViews.includes(currentSubView)) onSubViewChange('应收明细');
                   }
                   if (item.name === '营销') {
                     onSubViewChange('营销数据看板');
@@ -466,6 +478,24 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
             </>
           )}
 
+          {activeRail === '财务' && (
+            <div className="space-y-1">
+              <button type="button" aria-expanded={receivablesExpanded} onClick={() => setReceivablesExpanded(!receivablesExpanded)} className="flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50">
+                <span className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-blue-600" />应收管理</span>
+                {receivablesExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              </button>
+              {receivablesExpanded && (
+                <div className="ml-4 space-y-0.5 border-l border-slate-200 pl-2">
+                  {receivableViews.map(name => (
+                    <button type="button" key={name} id={`submenu-item-${name}`} aria-current={currentSubView === name ? 'page' : undefined} onClick={() => onSubViewChange(name)} className={`flex w-full items-center rounded px-3 py-1.5 text-xs ${currentSubView === name ? 'bg-blue-50 font-semibold text-blue-600' : 'text-slate-600 hover:bg-slate-200/50'}`}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeRail === '管理' && (
             <div className='space-y-1'>
               {[
@@ -524,7 +554,7 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
           )}
 
           {/* Fallback for other rails without a configured submenu */}
-          {activeRail !== '配置' && activeRail !== '订单' && activeRail !== '单据' && activeRail !== '产品' && activeRail !== '仓库' && activeRail !== '管理' && activeRail !== '营销' && (
+          {activeRail !== '配置' && activeRail !== '订单' && activeRail !== '单据' && activeRail !== '产品' && activeRail !== '仓库' && activeRail !== '管理' && activeRail !== '营销' && activeRail !== '财务' && (
             <div className="px-3 py-4 text-center text-xs text-slate-400">
               暂无子菜单
             </div>

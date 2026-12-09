@@ -1,0 +1,38 @@
+.rf-list { min-height: 290px; }
+.rf-list .rv-scroll-table td { height: 31px; }
+.rf-list .rv-scroll-table table { min-width: 100%; }
+.rf-list .rv-sticky-start:not(.rv-check) { box-shadow: 3px 0 5px #263e5b15; }
+.rf-list .rv-scroll-table td.rv-sticky-end { overflow: visible; }
+.rf-filters .rv-filter-actions { margin: 0; }
+.rf-filters .rv-filter-actions .rv-button { min-width: 0; flex: 1; }
+.rf-filters .rv-date-filter:nth-child(4n + 3) > div > [role='dialog'] { left: auto; right: 0; }
+.rf-stat-row { display: contents; }
+.rf-dialog-list { display: grid; gap: 6px; margin-top: 10px; padding: 8px 12px; background: #f4f7fb; }
+.rf-toolbar-menu { width: max-content; }
+.rf-drawer-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 10px; }
+.rf-drawer-toolbar h3 { font-size: 14px; font-weight: 700; }
+.rf-drawer-toolbar strong { margin-left: auto; }
+.rf-inline-filters { margin-bottom: 9px; border-radius: 3px; box-shadow: none; }
+.rf-amount { font-variant-numeric: tabular-nums; }
+.rf-bill-meta { margin-bottom: 8px; }
+.rf-bill-meta dd { font-weight: 600; }
+.rf-fee-scroll { overflow: auto; border: 1px solid var(--rv-line); }
+.rf-fee-scroll > table { width: 100%; min-width: 1080px; white-space: nowrap; }
+.rf-fee-scroll th, .rf-fee-scroll td { padding: 7px 8px; border-right: 1px solid var(--rv-line); border-bottom: 1px solid var(--rv-line); text-align: left; }
+.rf-fee-scroll th { background: #f4f7fb; }
+.rf-fee-scroll tr:last-child td { border-bottom: 0; }
+.rf-fee-scroll .rv-empty { padding: 20px; text-align: center; }
+.rf-bill-breakdown { min-height: 140px; margin-top: 10px; }
+.rf-bill-breakdown input { accent-color: var(--rv-blue); }
+.rf-page .rv-status.is-pending { background: #fff2ef; border-color: #f2ceca; color: #a83234; }
+.rf-bill-row-actions { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.rf-bill-log { display: grid; gap: 8px; }
+.rf-bill-log time { margin-right: 8px; color: #61748b; }
+.rf-candidate-list { max-height: 40vh; overflow: auto; display: grid; gap: 7px; margin-top: 12px; }
+.rf-candidate-list label { display: flex; align-items: center; gap: 7px; }
+.rf-candidate-list input { accent-color: var(--rv-blue); }
+@media (max-width: 1120px) {
+  .rf-filters .rv-date-filter:nth-child(odd) > div > [role='dialog'] { right: auto; left: 0; }
+  .rf-filters .rv-date-filter:nth-child(even) > div > [role='dialog'] { left: auto; right: 0; }
+  .rf-drawer-toolbar strong { margin-left: 0; }
+}

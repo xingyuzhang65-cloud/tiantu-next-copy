@@ -1,0 +1,208 @@
+import { demoReviewer, feeValue, loadReceivables, localDateTime, sampleReceivables, saveReceivableChanges, splitBillExampleWaybill, type ReceivableFee, type ReceivableRow } from './receivableDetailsData';
+
+import { receivableRowKey, type ReceivableIdentifiers } from './receivableSplitFields';
+
+export interface ReceivableExpense extends ReceivableIdentifiers {
+  rowKey: string;
+  id: string;
+  waybillNo: string;
+  groupNo: string;
+  businessUnit: string;
+  customer: string;
+  customerLevel: string;
+  service: string;
+  salesRep: string;
+  financeRep: string;
+  country: string;
+  pieces: number;
+  billedWeight: number;
+  amountCents: number;
+  currency: string;
+  settlement: string;
+  reviewer: string;
+  orderedAt: string;
+  pickedAt: string;
+  reviewedAt: string;
+  feeIds: string[];
+}
+
+interface DraftLine {
+  rowKey?: string;
+  waybillNo: string;
+  feeIds: string[];
+  amountCents: number;
+}
+
+export const billStatuses = ['未审核', '待核销', '已核销'] as const;
+export type BillStatus = typeof billStatuses[number];
+
+export interface BillFee extends ReceivableFee, ReceivableIdentifiers {
+  waybillNo: string;
+  groupNo: string;
+  references: string[];
+  pickedAt: string;
+  service: string;
+}
+
+export interface DraftBill {
+  id: string;
+  createdAt: string;
+  customer: string;
+  businessUnit: string;
+  currency: string;
+  lines: DraftLine[];
+  status?: BillStatus;
+  cancelled?: boolean;
+  log?: { text: string; time: string }[];
+}
+
+const draftsKey = 'tiantu-receivable-bill-drafts-demo-v1';
+
+export function loadDraftBills(): DraftBill[] {
+  const stored = localStorage.getItem(draftsKey);
+  const value = stored ? JSON.parse(stored) as DraftBill[] : demoBills;
+  if (!Array.isArray(value) || value.some(bill => !Array.isArray(bill?.lines) || bill.lines.some(line => !Array.isArray(line?.feeIds)))) {
+    throw new Error('本地账单草稿数据无法读取');
+  }
+  return stored ? [...value, ...demoBills.filter(bill => bill.id.startsWith('DEMO-SPLIT-AR-') && !value.some(item => item.id === bill.id))] : value;
+}
+
+export function listReceivableExpenses(rows: ReceivableRow[], drafts: DraftBill[]): ReceivableExpense[] {
+  const draftFeeIds = new Set(drafts.filter(bill => !bill.cancelled).flatMap(bill => bill.lines.flatMap(line => line.feeIds)));
+  return rows.flatMap(row => {
+    const byCurrency = new Map<string, ReceivableFee[]>();
+    for (const fee of [...row.fees, ...row.additions]) {
+      if (!fee.reviewedAt || draftFeeIds.has(fee.id)) continue;
+      const fees = byCurrency.get(fee.currency) ?? [];
+      fees.push(fee);
+      byCurrency.set(fee.currency, fees);
+    }
+    return [...byCurrency].map(([currency, fees]) => ({
+      id: `${receivableRowKey(row)}:${currency}`, rowKey: receivableRowKey(row), waybillNo: row.waybillNo, groupNo: row.groupNo,
+      chargeType: row.chargeType, instructionNo: row.instructionNo, customerOrderNo: row.customerOrderNo, references: row.references,
+      businessUnit: row.businessUnit, customer: row.customer, customerLevel: row.customerLevel, service: row.service,
+      salesRep: row.salesRep, financeRep: row.financeRep, country: row.country, pieces: row.pieces, billedWeight: row.billedWeight,
+      amountCents: fees.reduce((total, fee) => total + Math.round(fee.amount * 100), 0), currency,
+      settlement: row.internalSettlement ?? row.settlement, reviewer: demoReviewer, orderedAt: row.orderedAt, pickedAt: row.pickedAt,
+      reviewedAt: fees.map(fee => fee.reviewedAt ?? '').sort().at(-1) ?? '', feeIds: fees.map(fee => fee.id),
+    }));
+  }).sort((first, second) => first.orderedAt.localeCompare(second.orderedAt) || first.id.localeCompare(second.id));
+}
+
+export function expenseTotals(expenses: ReceivableExpense[]) {
+  const totals = new Map<string, number>();
+  for (const expense of expenses) {
+    totals.set(expense.currency, (totals.get(expense.currency) ?? 0) + expense.amountCents);
+  }
+  return totals;
+}
+
+export function groupExpensesForBilling(expenses: ReceivableExpense[]) {
+  const groups = new Map<string, Omit<DraftBill, 'id' | 'createdAt'>>();
+  for (const expense of expenses) {
+    const { businessUnit, customer, currency, waybillNo, feeIds, amountCents, rowKey } = expense;
+    const key = JSON.stringify([businessUnit, customer, currency]);
+    const group = groups.get(key) ?? { businessUnit, customer, currency, lines: [] };
+    group.lines.push({ rowKey, waybillNo, feeIds, amountCents });
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+export function billFees(bill: DraftBill, rows: ReceivableRow[]): BillFee[] {
+  const byWaybill = new Map(rows.map(row => [receivableRowKey(row), row]));
+  return bill.lines.flatMap(line => {
+    const row = byWaybill.get(line.rowKey ?? line.waybillNo);
+    if (!row) return [];
+    return [...row.fees, ...row.additions].filter(fee => line.feeIds.includes(fee.id)).map(fee => ({
+      ...fee, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
+      chargeType: row.chargeType, instructionNo: row.instructionNo, customerOrderNo: row.customerOrderNo,
+    }));
+  });
+}
+
+export function billAmounts(bill: DraftBill, fees: BillFee[]) {
+  const original = bill.lines.reduce((total, line) => total + line.amountCents, 0);
+  const cny = fees.reduce((total, fee) => total + Math.round(feeValue(fee) * 100), 0);
+  const writtenOff = bill.status === '已核销' ? cny : 0;
+  return { original, cny, writtenOff, outstanding: cny - writtenOff };
+}
+
+const seededExpenses = listReceivableExpenses(sampleReceivables, []);
+const historicalExpenses = seededExpenses.filter(expense => !expense.chargeType);
+const splitExampleExpenses = seededExpenses.filter(expense => expense.waybillNo === splitBillExampleWaybill);
+const demoBills: DraftBill[] = [historicalExpenses[0], ...historicalExpenses.slice(-7), ...splitExampleExpenses].map((expense, index) => ({
+  ...groupExpensesForBilling([expense])[0], id: `${expense.chargeType ? 'DEMO-SPLIT-AR' : 'DEMO-AR'}-20261208-${String(index + 1).padStart(3, '0')}`,
+  createdAt: '2026-12-08 18:43:17', status: expense.chargeType || index < 4 ? '未审核' : index < 6 ? '待核销' : '已核销',
+}));
+
+export function updateReceivableBills(action: 'approve' | 'cancel' | 'remove' | 'add', ids: string[], expected: DraftBill[], selectedIds: string[] = []) {
+  const bills = loadDraftBills();
+  const rows = loadReceivables();
+  const selected = bills.filter(bill => ids.includes(bill.id));
+  if (!selected.length || selected.length !== ids.length || selected.some(bill => bill.cancelled || (bill.status ?? '未审核') !== '未审核' || JSON.stringify(bill) !== JSON.stringify(expected.find(item => item.id === bill.id)))) {
+    throw new Error('所选账单已发生变化或已审核，请刷新后重新选择。');
+  }
+  if ((action === 'add' || action === 'remove') && (selected.length !== 1 || !selectedIds.length)) throw new Error('请选择需要操作的费用。');
+
+  const available = action === 'add' ? listReceivableExpenses(rows, bills) : [];
+  if (action === 'remove') {
+    const fees = new Set(billFees(selected[0], rows).map(fee => fee.id));
+    if (selectedIds.some(id => !fees.has(id))) throw new Error('部分费用已变化，请重新选择。');
+  }
+  const time = localDateTime();
+  const next = bills.map(bill => {
+    if (!ids.includes(bill.id)) return bill;
+    if (action === 'approve') return { ...bill, status: '待核销' as const, log: [...(bill.log ?? []), { time, text: '审核账单' }] };
+    if (action === 'cancel') return { ...bill, cancelled: true, log: [...(bill.log ?? []), { time, text: '撤销账单' }] };
+    if (action === 'add') {
+      const additions = available.filter(expense => selectedIds.includes(expense.id) && expense.businessUnit === bill.businessUnit && expense.customer === bill.customer && expense.currency === bill.currency);
+      if (additions.length !== selectedIds.length) throw new Error('部分费用已变化，请重新选择。');
+      const newLines = groupExpensesForBilling(additions).flatMap(group => group.lines);
+      const lines = new Map(bill.lines.map(line => [line.rowKey ?? line.waybillNo, line]));
+      for (const line of newLines) {
+        const key = line.rowKey ?? line.waybillNo;
+        const existing = lines.get(key);
+        lines.set(key, existing ? { ...line, feeIds: [...existing.feeIds, ...line.feeIds], amountCents: existing.amountCents + line.amountCents } : line);
+      }
+      return { ...bill, lines: [...lines.values()], log: [...(bill.log ?? []), { time, text: '添加费用' }] };
+    }
+    const amounts = new Map(billFees(bill, rows).map(fee => [fee.id, Math.round(fee.amount * 100)]));
+    const lines = bill.lines.map(line => {
+      const feeIds = line.feeIds.filter(id => !selectedIds.includes(id));
+      return { ...line, feeIds, amountCents: feeIds.reduce((total, id) => total + (amounts.get(id) ?? 0), 0) };
+    }).filter(line => line.feeIds.length);
+    if (!lines.length) throw new Error('账单至少保留一笔费用。需要移出全部费用时，请撤销账单。');
+    return { ...bill, lines, log: [...(bill.log ?? []), { time, text: '移出费用' }] };
+  });
+  localStorage.setItem(draftsKey, JSON.stringify(next));
+  return next;
+}
+
+export function applyReceivableExpenseAction(action: 'bill' | 'review', selection: ReceivableExpense[]) {
+  const rows = loadReceivables();
+  const drafts = loadDraftBills();
+  const currentEntries = new Map(listReceivableExpenses(rows, drafts).map(expense => [expense.id, expense]));
+  if (!selection.length || selection.some(expense => JSON.stringify(currentEntries.get(expense.id)) !== JSON.stringify(expense))) {
+    throw new Error('所选费用已发生变化，请关闭弹窗后重新勾选。');
+  }
+
+  if (action === 'bill') {
+    const createdAt = localDateTime();
+    const created = groupExpensesForBilling(selection).map(group => ({
+      ...group, id: `DEMO-AR-${createdAt.slice(0, 10).replaceAll('-', '')}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, createdAt,
+      status: '未审核' as const,
+    }));
+    localStorage.setItem(draftsKey, JSON.stringify([...drafts, ...created]));
+    return { expenses: listReceivableExpenses(rows, [...drafts, ...created]), created };
+  }
+
+  const selectedFeeIds = new Set(selection.flatMap(expense => expense.feeIds));
+  const resetReview = (fees: ReceivableFee[]) => fees.map(fee => selectedFeeIds.has(fee.id) ? { ...fee, reviewedAt: undefined } : fee);
+  const updated = rows.map(row => {
+    const hasSelected = [...row.fees, ...row.additions].some(fee => selectedFeeIds.has(fee.id));
+    return hasSelected ? { ...row, fees: resetReview(row.fees), additions: resetReview(row.additions) } : row;
+  });
+  saveReceivableChanges(updated);
+  return { expenses: listReceivableExpenses(updated, drafts), created: [] };
+}

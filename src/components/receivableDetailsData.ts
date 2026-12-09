@@ -1,0 +1,240 @@
+import { defaultTailFinance, receivableRowKey, splitDemoInstructions, splitDemoWaybill, type SplitChargeType } from './receivableSplitFields';
+
+export const receivableStatuses = ['已收货', '已确认', '转运中', '已签收', '退件'] as const;
+export type ReceivableStatus = typeof receivableStatuses[number];
+
+export interface ReceivableFee {
+  id: string;
+  name: string;
+  unit: string;
+  unitPrice: number;
+  amount: number;
+  currency: string;
+  rate: number;
+  note: string;
+  internalNote: string;
+  addedBy: string;
+  chargeTime: string;
+  addedAt: string;
+  reviewedAt?: string;
+}
+
+export interface ReceivableRow {
+  waybillNo: string;
+  chargeType?: SplitChargeType;
+  customerOrderNo?: string;
+  references: string[];
+  groupNo: string;
+  instructionNo: string;
+  customer: string;
+  customerType: string;
+  customerLevel: string;
+  service: string;
+  businessUnit: string;
+  billOfLadingNo: string;
+  containerNo: string;
+  confirmed: string;
+  status: ReceivableStatus;
+  settlement: string;
+  internalSettlement?: string;
+  flag: string;
+  salesRep: string;
+  followUpRep: string;
+  financeRep: string;
+  country: string;
+  station: string;
+  city: string;
+  zip: string;
+  warehouse: string;
+  customs: string;
+  tax: string;
+  goods: string;
+  vatNo: string;
+  locked: string;
+  pieces: number;
+  actualWeight: number;
+  volumeWeight: number;
+  billedWeight: number;
+  volume: number;
+  density: number;
+  itemCount: number;
+  declaredValue: number;
+  commissionRate: number | '';
+  commission: number | '';
+  applicationNote: string;
+  extraRequest: string;
+  internalNote: string;
+  note: string;
+  pickedAt: string;
+  orderedAt: string;
+  fees: ReceivableFee[];
+  additions: ReceivableFee[];
+  issues: ReceivableFee[];
+}
+
+export type FeeSection = 'fees' | 'additions';
+export const demoReviewer = '演示财务';
+
+export function localDateTime(date = new Date()) {
+  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return offsetDate.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+export function feeValue(fee: ReceivableFee) {
+  return Math.round(fee.amount * fee.rate * 100) / 100;
+}
+
+export function feeTotal(fees: ReceivableFee[]) {
+  return fees.reduce((cents, fee) => cents + Math.round(feeValue(fee) * 100), 0) / 100;
+}
+
+export function reviewTime(row: ReceivableRow) {
+  const fees = [...row.fees, ...row.additions];
+  if (!fees.length || fees.some(fee => !fee.reviewedAt)) return '';
+  return fees.reduce((latest, fee) => fee.reviewedAt! > latest ? fee.reviewedAt! : latest, '');
+}
+
+function mockFee(id: string, name: string, unit: string, unitPrice: number, amount: number, chargeTime: string, reviewedAt?: string): ReceivableFee {
+  return { id, name, unit, unitPrice, amount, currency: 'CNY', rate: 1, note: '', internalNote: '', addedBy: '系统', chargeTime, addedAt: chargeTime, reviewedAt };
+}
+
+const services = ['洛杉矶CLX13日达-卡派BS', '芝加哥海铁32日达-卡派', '特快线小包', '洛杉矶22日达-卡派BS'];
+const sampleWeights = [
+  { pieces: 2, actual: 28.01, dimensional: 46.99, billed: 47, volume: 0.283, price: 9.8 },
+  { pieces: 2, actual: 36.7, dimensional: 48.96, billed: 49, volume: 0.295, price: 8 },
+  { pieces: 1, actual: 3.91, dimensional: 5.04, billed: 6, volume: 0.031, price: 170.7 },
+  { pieces: 3, actual: 13.62, dimensional: 47.32, billed: 48, volume: 0.285, price: 10.3 },
+  { pieces: 8, actual: 35.26, dimensional: 135.88, billed: 136, volume: 0.821, price: 7 },
+];
+
+// A fixed snapshot keeps the sample records and default date filter usable on any day.
+const currentSampleReceivables: ReceivableRow[] = Array.from({ length: 146 }, (_, index) => {
+  const serial = String(index + 1).padStart(4, '0');
+  const waybillNo = `DEMO-US-${serial}`;
+  const pickedAt = `2026-12-${String(8 - Math.floor(index / 24)).padStart(2, '0')} 16:${String(58 - index % 24).padStart(2, '0')}:00`;
+  const orderedAt = `${pickedAt.slice(0, 10)} 10:20:00`;
+  const weight = sampleWeights[index % sampleWeights.length];
+  const reviewedAt = index > 4 && index % 5 === 0 ? `${pickedAt.slice(0, 10)} 18:30:00` : undefined;
+  const base = mockFee(`${waybillNo}-base`, '基础运费', 'KG', weight.price, index % 5 === 2 ? weight.price : Math.round(weight.billed * weight.price * 100) / 100, pickedAt, reviewedAt);
+  const labelFee = mockFee(`${waybillNo}-label`, '贴标费', '件', 0.5, weight.pieces * 0.5, pickedAt, reviewedAt);
+  return {
+    waybillNo, references: [`DEMO-FBA-${serial}`], groupNo: waybillNo,
+    instructionNo: index % 4 === 1 ? `DEMO-INS-${serial}` : '', customer: ['示例客户 A', '示例客户 B', '示例客户 C', '示例客户 D'][index % 4],
+    customerType: index % 3 ? '直客' : '同行', customerLevel: index % 4 === 3 ? 'VIP' : '基础价格', service: services[index % 4],
+    businessUnit: index % 4 === 1 ? '厦门天图' : '深圳天图', billOfLadingNo: index % 3 ? '' : `DEMO-BL-${serial}`,
+    containerNo: index % 3 ? '' : `DEMO-CN-${serial}`, confirmed: index < 105 ? '否' : '是',
+    status: index < 105 ? '已收货' : receivableStatuses[1 + index % 4], settlement: index % 8 === 6 ? '现结' : '月结30天',
+    flag: ['需要补充资料', '合并报关', '', '已审核资料', ''][index % 5], salesRep: ['演示销售 A', '公司', '公司', '演示销售 B'][index % 4],
+    followUpRep: index % 2 ? '演示跟单 B' : '演示跟单 A', financeRep: demoReviewer, country: '美国',
+    station: ['中山仓', '福州仓', '平湖仓', '中山仓'][index % 4], city: ['洛杉矶', '印第安纳波利斯', 'El Segundo', '萨克拉门托'][index % 4],
+    zip: ['90001', '46143', '90245', '95837'][index % 4], warehouse: ['ONT8', 'IND9', '私人地址', 'SMF6'][index % 4],
+    customs: index % 5 === 1 ? '报关退税' : '托管报关', tax: '包税', goods: index % 5 === 2 ? '普货,纺织品' : '普货',
+    vatNo: '', locked: index % 7 === 1 ? '是' : '否', pieces: weight.pieces, actualWeight: weight.actual,
+    volumeWeight: weight.dimensional, billedWeight: weight.billed, volume: weight.volume, density: Math.round(weight.actual / weight.volume * 100) / 100,
+    itemCount: index % 3 + 1, declaredValue: [120, 282.4, 9.15, 90, 224][index % 5],
+    commissionRate: index % 5 === 2 ? '' : 0.15, commission: index % 5 === 2 ? '' : weight.billed * 0.15,
+    applicationNote: index === 6 ? '请核对申报资料' : '', extraRequest: index === 6 ? '包装费' : '',
+    internalNote: index === 8 ? '等待出库资料' : '', note: '', pickedAt, orderedAt,
+    fees: index % 5 < 3 ? [base] : [base, labelFee],
+    additions: index === 9 ? [mockFee(`${waybillNo}-extra`, '包装费', '票', 15, 15, pickedAt)] : [],
+    issues: index === 8 ? [mockFee(`${waybillNo}-issue`, '复核重量差额', '票', 12, 12, pickedAt)] : [],
+  };
+});
+
+const historicalAmounts = [-198, -346.5, 178.6, 0, 336, 0, 125.82, -91, 397.42, -14, -12, -43, 94.25, 270, -60, 210];
+const historicalReceivables = historicalAmounts.map((amount, index): ReceivableRow => {
+  const source = currentSampleReceivables[index];
+  const yearMonth = index === 0 ? '2025-12' : `2026-${String(5 + Math.floor(index / 4)).padStart(2, '0')}`;
+  const date = `${yearMonth}-${String(9 + index).padStart(2, '0')}`;
+  const waybillNo = `DEMO-FIN-${String(index + 1).padStart(4, '0')}`;
+  const country = index === 0 ? '英国' : index % 5 === 0 ? '加拿大' : '美国';
+  const internalSettlement = ['半月结', '半月结', '月结15天', '现结', '月结30天'][index % 5];
+  const fee = mockFee(`${waybillNo}-fee`, amount < 0 ? '应收调整' : '基础运费', '票', Math.abs(amount), amount, `${date} 16:42:00`, `${date} 18:30:00`);
+  return {
+    ...source, waybillNo, groupNo: waybillNo, references: [], instructionNo: '', billOfLadingNo: '', containerNo: '',
+    country, city: '', zip: '', warehouse: '', service: country === '英国' ? '英国海派-NBS' : country === '加拿大' ? '加拿大海外仓中转-OUT' : source.service,
+    businessUnit: index === 0 ? '义乌天图' : source.businessUnit, orderedAt: `${date} 10:26:00`, pickedAt: fee.chargeTime,
+    settlement: internalSettlement, internalSettlement, confirmed: '是', status: '已确认',
+    fees: [fee], additions: [], issues: [], applicationNote: '', extraRequest: '', internalNote: '',
+  };
+});
+
+export interface SplitFinanceConfig {
+  customer: string;
+  headSettlement: string;
+  headFinanceRep: string;
+  tailSettlement: string;
+  tailFinanceRep: string;
+}
+
+function splitSampleRows(waybillNo: string, instructions: string[], config: SplitFinanceConfig, reviewed: boolean): ReceivableRow[] {
+  const source = currentSampleReceivables[2];
+  return ['', ...instructions].map((instructionNo, index) => {
+    const chargeType = instructionNo ? '尾程' : '头程';
+    const settlement = instructionNo ? config.tailSettlement || defaultTailFinance.tailSettlement : config.headSettlement;
+    const amount = [280, 85, 120, 45][index];
+    const fee = mockFee(`${waybillNo}-${instructionNo || 'HEAD'}-fee`, ['头程基础运费', '尾程派送费', '尾程转仓费', '尾程操作费'][index], '票', amount, amount, source.pickedAt, reviewed ? '2026-12-08 18:30:00' : undefined);
+    return {
+      ...source, chargeType, instructionNo, waybillNo, groupNo: waybillNo, customerOrderNo: `CUS-${waybillNo}`, references: [],
+      customer: config.customer, settlement, internalSettlement: settlement, applicationNote: '', internalNote: '',
+      financeRep: instructionNo ? config.tailFinanceRep || defaultTailFinance.tailFinanceRep : config.headFinanceRep,
+      service: instructionNo ? '海外中转 · 尾程' : '海外中转 · 头程', fees: [fee], additions: [], issues: [],
+    };
+  });
+}
+
+const exampleFinance: SplitFinanceConfig = { customer: '演示中转客户', headSettlement: '月结30天', headFinanceRep: '天贵（郑嘉慧）', ...defaultTailFinance };
+export const splitBillExampleWaybill = 'DEMO-TR-BILL-01';
+export const sampleReceivables = [
+  ...splitSampleRows('DEMO-TR-0001', ['DEMO-INS-01', 'DEMO-INS-02', 'DEMO-INS-03'], exampleFinance, true),
+  ...splitSampleRows(splitBillExampleWaybill, ['DEMO-INS-BILL-01', 'DEMO-INS-BILL-02', 'DEMO-INS-BILL-03'], exampleFinance, true),
+  ...currentSampleReceivables, ...historicalReceivables,
+];
+
+const storageKey = 'tiantu-receivable-details-demo-v1';
+const splitPushKey = 'tiantu-receivable-split-push-demo-v1';
+type FeeChanges = Pick<ReceivableRow, FeeSection>;
+
+export function loadSplitPushRows(): ReceivableRow[] {
+  const rows: unknown = JSON.parse(localStorage.getItem(splitPushKey) || '[]');
+  if (!Array.isArray(rows)) throw new Error('无法读取拆分演示记录');
+  return rows;
+}
+
+export async function pushSplitReceivable(instructionNo: string, config: SplitFinanceConfig) {
+  const candidate = splitSampleRows(splitDemoWaybill, splitDemoInstructions, config, false).find(row => row.instructionNo === instructionNo);
+  if (!candidate) throw new Error('演示指令单不存在');
+  const push = () => {
+    const rows = loadSplitPushRows();
+    if (rows.some(row => receivableRowKey(row) === receivableRowKey(candidate))) return { created: false, rows };
+    const next = [...rows, candidate];
+    localStorage.setItem(splitPushKey, JSON.stringify(next));
+    return { created: true, rows: next };
+  };
+  return navigator.locks ? navigator.locks.request(splitPushKey, push) : push();
+}
+
+export function loadReceivables(): ReceivableRow[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '{}') as Record<string, FeeChanges> | null;
+    return [...loadSplitPushRows(), ...sampleReceivables].map((row) => {
+      const changes = saved?.[receivableRowKey(row)];
+      return changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
+    });
+  } catch {
+    return sampleReceivables;
+  }
+}
+
+export function saveReceivableChanges(rows: ReceivableRow[]) {
+  const changes: Record<string, FeeChanges> = {};
+  const originals = new Map([...sampleReceivables, ...loadSplitPushRows()].map(row => [receivableRowKey(row), row]));
+  rows.forEach((row) => {
+    const key = receivableRowKey(row);
+    const sample = originals.get(key);
+    if (row.fees !== sample?.fees || row.additions !== sample?.additions) {
+      changes[key] = { fees: row.fees, additions: row.additions };
+    }
+  });
+  localStorage.setItem(storageKey, JSON.stringify(changes));
+}

@@ -21,9 +21,11 @@ import type { AddressFormState, ReleaseInstruction } from './overseasTransitAddr
 import { cancelCreatedTransitChildOrders, confirmCreatedTransitChildOrders, getCreatedTransitChildOrders, markCreatedTransitChildOrdersAsOrdered, rejectCreatedTransitChildOrders, reopenRejectedCreatedTransitChildOrders, rollbackCreatedTransitChildOrdersToConfirmed, rollbackCreatedTransitChildOrdersToOrdered, rollbackSignedCreatedTransitChildOrdersToTransit, shipCreatedTransitChildOrders, signCreatedTransitChildOrders, subscribeOverseasTransitFlow, updateCreatedTransitChildOrderInstructions, updateCreatedTransitChildOrderRemarks, voidRejectedCreatedTransitChildOrders } from './overseasTransitFlow';
 import type { CreatedTransitAttachment, CreatedTransitChildOrder, CreatedTransitInstruction, OverseasWarehouseArrivalStatus, TransitReconciliationStatus } from './overseasTransitFlow';
 import OverseasFeeModal from './OverseasFeeModal';
+import ReceivableSplitDemo from './ReceivableSplitDemo';
 import type { OverseasFeeDraftRow, OverseasFeeEditableField } from './OverseasFeeModal';
 
 interface OverseasTransitOrderPageProps {
+  openSplitReceivables?: () => void;
   addToast: (msg: string, type: 'success' | 'info' | 'warning') => void;
   activeNode?: string;
   onNodeChange?: (node: string) => void;
@@ -1636,7 +1638,7 @@ function OrderLogDrawer({
   );
 }
 
-export default function OverseasTransitOrderPage({ addToast, activeNode = '待确认', onNodeChange }: OverseasTransitOrderPageProps) {
+export default function OverseasTransitOrderPage({ addToast, activeNode = '待确认', onNodeChange, openSplitReceivables }: OverseasTransitOrderPageProps) {
   const [activeTab, setActiveTab] = useState(activeNode);
   const [selectedIds, setSelectedIds] = useState<string[]>(['YT2507100001_0710_1', 'YT2507100002_0710_1', 'YT2507100004_0711_1']);
   const [createdTransitRows, setCreatedTransitRows] = useState<CreatedTransitChildOrder[]>(getCreatedTransitChildOrders);
@@ -3090,6 +3092,7 @@ export default function OverseasTransitOrderPage({ addToast, activeNode = '待�
 
   return (
     <div className="relative flex-1 overflow-auto bg-slate-100 p-4 font-sans text-slate-700 max-h-[calc(100vh-3rem)]">
+      {openSplitReceivables && <ReceivableSplitDemo openReceivables={openSplitReceivables} />}
       <div className="mb-3 rounded-md border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid grid-cols-1 items-center gap-x-5 gap-y-4 text-xs md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 [@media(min-width:1800px)]:grid-cols-5">
           {orderSearchFields.map((field) => {

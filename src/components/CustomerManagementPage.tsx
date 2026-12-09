@@ -4,6 +4,7 @@ import {
   Download, FileClock, ImagePlus, Plus, RotateCcw, Search, Settings, Trash2, Users, X,
 } from 'lucide-react';
 import InquiryQuoteResult, { CANADA_EAST_QUOTE_RESULT } from './InquiryQuoteResult';
+import { defaultTailFinance } from './receivableSplitFields';
 
 type ToastType = 'success' | 'info' | 'warning';
 type CustomerStatus = '启用' | '停用';
@@ -57,6 +58,8 @@ interface CustomerRecord {
   salesRep: string;
   merchandiser: string;
   financeRep: string;
+  tailSettlement?: string;
+  tailFinanceRep?: string;
   unsignedDays: string;
   contractEnd: string;
   validity: string;
@@ -87,6 +90,7 @@ const customerSeeds: Array<[string, string]> = [
 
 const salesNames = ['天佑（李云西）', '天全（张开泰）', '天睿（朱勋）', '天森（谭家文）', '天分（杨祥钧）', '天成（橘衣彦）'];
 const intendedSalesNames = ['天期', '天金', '天成', '天宇', '天气', '天明'];
+const headSettlementOptions = ['现结', '周结', '半月结', '月结10天'];
 const financeNames = ['天贵（郑嘉慧）', '天昊', '天姐', '天君', '天则', '天筹（潘书琴）'];
 const companies = ['青岛天图', '深圳天图', '上海天图', '中山天图', '东莞天图', '义乌天图', '厦门天图', '宁波天图'];
 const inquiryChannelOptions = ['微信询价', '电话询价', '邮件询价', '官网询价', '线下询价'];
@@ -94,6 +98,7 @@ const otherCustomerSource = '其他';
 const defaultCustomerSources = ['展会', '活动', '陌拜', '转介绍', '小红书', '抖音', '视频号', otherCustomerSource];
 const customerSourceStorageKey = 'tiantu-customer-source-options-v2';
 const legacyCustomerSourceStorageKey = 'tiantu-customer-source-options-v1';
+const tailFinanceNames = [defaultTailFinance.tailFinanceRep, ...financeNames];
 const customerStorageKey = 'tiantu-customers-v1';
 const emptyFilters = { code: '', name: '', status: '', company: '', level: '', customerSource: '' };
 
@@ -121,7 +126,7 @@ function escapeCsvValue(value: string) {
 const emptyCustomerDraft = {
   code: '', name: '', level: '', customerSource: '', sourceNote: '',
   externalSettlement: '', internalSettlement: '', salesRep: '',
-  financeRep: '', merchandiser: '', company: '', loginAccount: '', creditLimit: '0', province: '',
+  financeRep: '', ...defaultTailFinance, merchandiser: '', company: '', loginAccount: '', creditLimit: '0', province: '',
   city: '', district: '', remark: '', overdueEnabled: '启用', robotCollection: '开启',
   recommendationType: '全量推单', billingNode: '', contractStatus: '未签订', legalName: '',
   unifiedSocialCreditCode: '', legalRepresentative: '', contactPhone: '', address: '',
@@ -155,6 +160,8 @@ const customerToDraft = (customer: CustomerRecord): CustomerDraft => ({
   internalSettlement: customer.internalSettlement,
   salesRep: customer.salesRep,
   financeRep: customer.financeRep,
+  tailSettlement: customer.tailSettlement ?? defaultTailFinance.tailSettlement,
+  tailFinanceRep: customer.tailFinanceRep ?? defaultTailFinance.tailFinanceRep,
   merchandiser: customer.merchandiser,
   company: customer.company,
 });
@@ -203,11 +210,21 @@ function loadCustomers(): CustomerRecord[] {
     const saved: unknown = JSON.parse(localStorage.getItem(customerStorageKey) ?? 'null');
     if (Array.isArray(saved) && saved.every((item) =>
       item && Number.isInteger(item.id) && typeof item.code === 'string' && typeof item.name === 'string'
-    )) return saved;
+    )) return saved.map((customer: CustomerRecord) => ({ ...defaultTailFinance, ...customer }));
   } catch {
     // Use the original preview records if local storage is unavailable.
   }
-  return initialCustomers;
+  return initialCustomers.map(customer => ({ ...defaultTailFinance, ...customer }));
+}
+
+export function getSplitDemoCustomer() {
+  const code = initialCustomers[0].code;
+  const customer = loadCustomers().find(row => row.code === code) ?? initialCustomers[0];
+  return {
+    code, customer: customer.name, headSettlement: customer.internalSettlement, headFinanceRep: customer.financeRep,
+    tailSettlement: customer.tailSettlement ?? defaultTailFinance.tailSettlement,
+    tailFinanceRep: customer.tailFinanceRep ?? defaultTailFinance.tailFinanceRep,
+  };
 }
 
 const inputClass = 'h-7 w-full rounded-sm border border-[#dce3ec] bg-white px-2.5 text-[11px] text-slate-700 outline-none transition placeholder:text-slate-300 focus:border-[#1677d2] focus:ring-1 focus:ring-blue-100';
@@ -276,6 +293,7 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
   const [activeCustomerId, setActiveCustomerId] = useState<number | null>(null);
   const [draft, setDraft] = useState(() => buildCustomerDraft(createSeed));
   const [sourceError, setSourceError] = useState('');
+  const [validateTailFinance, setValidateTailFinance] = useState(false);
   const [contacts, setContacts] = useState<CustomerContactRow[]>([]);
   const [licenseName, setLicenseName] = useState('');
   const [inquiryRecords] = useState<CustomerInquiryRecord[]>(initialCustomerInquiryRecords);
@@ -288,6 +306,7 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
     setActiveCustomerId(null);
     setDraft(buildCustomerDraft(createSeed));
     setSourceError('');
+    setValidateTailFinance(false);
     setContacts([]);
     setLicenseName('');
     setCreateOpen(true);
@@ -364,6 +383,7 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
     setDrawerMode('create');
     setActiveCustomerId(null);
     setSourceError('');
+    setValidateTailFinance(false);
   };
 
   const openViewDrawer = (customer: CustomerRecord) => {
@@ -419,6 +439,11 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
 
   const saveCustomer = () => {
     if (drawerReadonly) return;
+    if (!draft.tailSettlement || !draft.tailFinanceRep) {
+      setValidateTailFinance(true);
+      document.getElementById(draft.tailSettlement ? 'customer-tail-finance-rep' : 'customer-tail-settlement')?.focus();
+      return;
+    }
     const current = loadCustomers();
     const existing = current.find((item) => item.id === activeCustomerId);
     if (drawerMode === 'edit' && !existing) return addToast('未找到要编辑的客户', 'warning');
@@ -445,6 +470,8 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
         salesRep: draft.salesRep || '天朗（付豪）',
         merchandiser: draft.merchandiser || '天朗',
         financeRep: draft.financeRep || '天贵（郑嘉慧）',
+        tailSettlement: draft.tailSettlement,
+        tailFinanceRep: draft.tailFinanceRep,
         company: draft.company || '深圳天图',
         updatedAt: now,
         detail: { ...draft, code: item.code, name: savedName, customerSource },
@@ -463,6 +490,8 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
       code: generatedCode, name: savedName, level: draft.level || 'vip', contact: contacts[0]?.name || '-', phone: contacts[0]?.mobile || '-',
       externalSettlement: draft.externalSettlement || '现结', internalSettlement: draft.internalSettlement || '现结',
       salesRep: draft.salesRep || '天朗（付豪）', merchandiser: draft.merchandiser || '天朗', financeRep: draft.financeRep || '天贵（郑嘉慧）',
+      tailSettlement: draft.tailSettlement,
+      tailFinanceRep: draft.tailFinanceRep,
       unsignedDays: '0天', contractEnd: '', validity: '', remaining: '',
       company: draft.company || '深圳天图', creator: '天朗', createdAt: now, updatedAt: now, status: '启用',
       detail: { ...draft, code: generatedCode, name: savedName, customerSource },
@@ -628,6 +657,36 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
               <div className='grid grid-cols-2 gap-x-7 gap-y-3'>
                 <ModalField label='客户名称' required><input autoFocus value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} placeholder='请输入' className={inputClass}/></ModalField>
                 <ModalField label='客户等级' required><select value={draft.level} onChange={(event) => setDraft((current) => ({ ...current, level: event.target.value }))} className={inputClass}><option value=''>请选择</option><option>vip</option><option>普通客户</option><option>基础价格</option></select></ModalField>
+                <ModalField label='外部结算方式' required><select value={draft.externalSettlement} onChange={(event) => setDraft((current) => ({ ...current, externalSettlement: event.target.value }))} className={inputClass}><option value=''>请选择</option><option>现结</option><option>周结</option><option>半月结</option><option>月结15天</option></select></ModalField>
+                <ModalField label='内部结算方式' required><select value={draft.internalSettlement} onChange={event => setDraft(current => ({ ...current, internalSettlement: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...new Set([...headSettlementOptions, draft.internalSettlement])].filter(Boolean).map(value => <option key={value}>{value}</option>)}</select></ModalField>
+                <ModalField label='销售代表' required><select value={draft.salesRep} onChange={(event) => setDraft((current) => ({ ...current, salesRep: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...salesNames, ...intendedSalesNames].map((item) => <option key={item}>{item}</option>)}</select></ModalField>
+                <ModalField label='财务代表' required><select value={draft.financeRep} onChange={event => setDraft(current => ({ ...current, financeRep: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...new Set([...financeNames, draft.financeRep])].filter(Boolean).map(value => <option key={value}>{value}</option>)}</select></ModalField>
+                <ModalField label='尾程结算方式' required>
+                  <div>
+                    <select id='customer-tail-settlement' required value={draft.tailSettlement}
+                      aria-invalid={validateTailFinance && !draft.tailSettlement}
+                      aria-describedby={validateTailFinance && !draft.tailSettlement ? 'customer-tail-settlement-error' : undefined}
+                      onChange={event => setDraft(current => ({ ...current, tailSettlement: event.target.value }))}
+                      className={inputClass}>
+                      <option value=''>请选择</option>
+                      {[...new Set([...headSettlementOptions, draft.tailSettlement])].filter(Boolean).map(value => <option key={value}>{value}</option>)}
+                    </select>
+                    {validateTailFinance && !draft.tailSettlement && <p id='customer-tail-settlement-error' role='alert' className='mt-1 text-red-600'>请选择尾程结算方式</p>}
+                  </div>
+                </ModalField>
+                <ModalField label='尾程财务代表' required>
+                  <div>
+                    <select id='customer-tail-finance-rep' required value={draft.tailFinanceRep}
+                      aria-invalid={validateTailFinance && !draft.tailFinanceRep}
+                      aria-describedby={validateTailFinance && !draft.tailFinanceRep ? 'customer-tail-finance-rep-error' : undefined}
+                      onChange={event => setDraft(current => ({ ...current, tailFinanceRep: event.target.value }))}
+                      className={inputClass}>
+                      <option value=''>请选择</option>
+                      {[...new Set([...tailFinanceNames, draft.tailFinanceRep])].filter(Boolean).map(value => <option key={value}>{value}</option>)}
+                    </select>
+                    {validateTailFinance && !draft.tailFinanceRep && <p id='customer-tail-finance-rep-error' role='alert' className='mt-1 text-red-600'>请选择尾程财务代表</p>}
+                  </div>
+                </ModalField>
                 <ModalField label='客户来源' required={drawerMode === 'create'}>
                   <div>
                     <select
@@ -659,10 +718,6 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
                     className={inputClass}
                   />
                 </ModalField>
-                <ModalField label='外部结算方式' required><select value={draft.externalSettlement} onChange={(event) => setDraft((current) => ({ ...current, externalSettlement: event.target.value }))} className={inputClass}><option value=''>请选择</option><option>现结</option><option>周结</option><option>半月结</option><option>月结15天</option></select></ModalField>
-                <ModalField label='内部结算方式' required><select value={draft.internalSettlement} onChange={(event) => setDraft((current) => ({ ...current, internalSettlement: event.target.value }))} className={inputClass}><option value=''>请选择</option><option>现结</option><option>周结</option><option>半月结</option><option>月结10天</option></select></ModalField>
-                <ModalField label='销售代表' required><select value={draft.salesRep} onChange={(event) => setDraft((current) => ({ ...current, salesRep: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...salesNames, ...intendedSalesNames].map((item) => <option key={item}>{item}</option>)}</select></ModalField>
-                <ModalField label='财务代表' required><select value={draft.financeRep} onChange={(event) => setDraft((current) => ({ ...current, financeRep: event.target.value }))} className={inputClass}><option value=''>请选择</option>{financeNames.map((item) => <option key={item}>{item}</option>)}</select></ModalField>
                 <ModalField label='跟单代表' required><select value={draft.merchandiser} onChange={(event) => setDraft((current) => ({ ...current, merchandiser: event.target.value }))} className={inputClass}><option value=''>请选择</option><option>天睿</option><option>天全</option><option>天旺</option><option>天朗</option></select></ModalField>
                 <ModalField label='所属公司' required><select value={draft.company} onChange={(event) => setDraft((current) => ({ ...current, company: event.target.value }))} className={inputClass}><option value=''>请选择</option>{companies.map((item) => <option key={item}>{item}</option>)}</select></ModalField>
                 <ModalField label='登录账号'><input value={draft.loginAccount} onChange={(event) => setDraft((current) => ({ ...current, loginAccount: event.target.value }))} placeholder='请输入' className={inputClass}/></ModalField>

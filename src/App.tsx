@@ -14,6 +14,9 @@ import OverseasTransitOrderPage from './components/OverseasTransitOrderPage';
 import OverseasWarehouseInterceptPage, { cancelInterceptsByWaybill, getCancelableInterceptWaybillIds, getActiveInterceptWaybillIds, initializeMockCancelableIntercepts, getInterceptInstructionRows } from './components/OverseasWarehouseInterceptPage';
 import ExpressOrderPage from './components/ExpressOrderPage';
 import ExpressAccountPage from './components/ExpressAccountPage';
+import ReceivableDetailsPage from './components/ReceivableDetailsPage';
+import ReceivableExpensesPage from './components/ReceivableExpensesPage';
+import ReceivableBillsPage from './components/ReceivableBillsPage';
 import { loadExpressAccountSettings, saveExpressAccountSettings, type ExpressAccountSettings, type ExpressChannel } from './components/expressAccountSettings';
 import { loadUparcelExpressOrders, saveUparcelExpressOrders } from './components/expressOrderRecords';
 import UserManagementPage from './components/UserManagementPage';
@@ -40,6 +43,11 @@ const workspaceHashByTab: Record<string, string> = {
   暂存管理: '#overseas-storage',
   运单时效监控: '#overtime-waybills',
   快递账号: '#express-accounts',
+  客户: '#customers',
+  海外中转单: '#overseas-transit-orders',
+  应收明细: '#receivable-details',
+  应收费用: '#receivable-expenses',
+  应收对账单: '#receivable-bills',
 };
 const initialWorkspaceTab = Object.keys(workspaceHashByTab).find(tab => workspaceHashByTab[tab] === location.hash) || '运单';
 const waybillInsuranceStorageKey = 'tiantu-waybill-buy-insurance-v1';
@@ -681,7 +689,7 @@ export default function App() {
         ) : currentTab === '预留单' ? (
           <ReservedOrderPage addToast={addToast} waybills={waybills} />
         ) : currentTab === '海外中转单' ? (
-          <OverseasTransitOrderPage addToast={addToast} />
+          <OverseasTransitOrderPage addToast={addToast} openSplitReceivables={() => navigateToView('应收明细')} />
         ) : currentTab === '暂存管理' ? (
           <OverseasStorageInventoryPage addToast={addToast} />
         ) : currentTab === '拦截管理' ? (
@@ -709,6 +717,12 @@ export default function App() {
           <ExpressOrderPage addToast={addToast} uparcelOrders={uparcelExpressOrders} />
         ) : currentTab === '快递账号' ? (
           <ExpressAccountPage settings={expressAccountSettings} onChange={updateExpressAccountSettings} />
+        ) : currentTab === '应收明细' ? (
+          <ReceivableDetailsPage addToast={addToast} />
+        ) : currentTab === '应收费用' ? (
+          <ReceivableExpensesPage addToast={addToast} openBills={() => navigateToView('应收对账单')} />
+        ) : currentTab === '应收对账单' ? (
+          <ReceivableBillsPage addToast={addToast} />
         ) : currentTab === '仓库出货' ? (
           <WarehouseShipmentPage addToast={addToast} />
         ) : currentTab === '海外中转单管理' ? (
