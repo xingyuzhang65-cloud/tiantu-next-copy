@@ -1,6 +1,6 @@
 import { demoReviewer, feeValue, loadReceivables, localDateTime, sampleReceivables, saveReceivableChanges, splitBillExampleWaybill, type ReceivableFee, type ReceivableRow } from './receivableDetailsData';
 
-import { receivableRowKey, type ReceivableIdentifiers } from './receivableSplitFields';
+import { receivableChargeType, receivableRowKey, type ReceivableIdentifiers } from './receivableSplitFields';
 
 export interface ReceivableExpense extends ReceivableIdentifiers {
   rowKey: string;
@@ -97,7 +97,14 @@ export function expenseTotals(expenses: ReceivableExpense[]) {
   return totals;
 }
 
+export const mixedBillExpenseMessage = '头程与尾程费用不能合并生成同一张对账单，请按费用类型分别勾选。';
+
+export function hasMixedExpenseTypes(expenses: ReceivableExpense[]) {
+  return new Set(expenses.map(receivableChargeType)).size > 1;
+}
+
 export function groupExpensesForBilling(expenses: ReceivableExpense[]) {
+  if (hasMixedExpenseTypes(expenses)) throw new Error(mixedBillExpenseMessage);
   const groups = new Map<string, Omit<DraftBill, 'id' | 'createdAt'>>();
   for (const expense of expenses) {
     const { businessUnit, customer, currency, waybillNo, feeIds, amountCents, rowKey } = expense;
@@ -115,10 +122,17 @@ export function billFees(bill: DraftBill, rows: ReceivableRow[]): BillFee[] {
     const row = byWaybill.get(line.rowKey ?? line.waybillNo);
     if (!row) return [];
     return [...row.fees, ...row.additions].filter(fee => line.feeIds.includes(fee.id)).map(fee => ({
-      ...fee, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
+      ...fee, mockRowKey: row.mockRowKey, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
       chargeType: row.chargeType, instructionNo: row.instructionNo, customerOrderNo: row.customerOrderNo,
     }));
   });
+}
+
+export function billExpenseCandidates(bill: DraftBill, fees: BillFee[], expenses: ReceivableExpense[]) {
+  const types = new Set(fees.map(receivableChargeType));
+  if (types.size !== 1) return [];
+  return expenses.filter(expense => types.has(receivableChargeType(expense)) &&
+    expense.businessUnit === bill.businessUnit && expense.customer === bill.customer && expense.currency === bill.currency);
 }
 
 export function billAmounts(bill: DraftBill, fees: BillFee[]) {
@@ -156,8 +170,8 @@ export function updateReceivableBills(action: 'approve' | 'cancel' | 'remove' | 
     if (action === 'approve') return { ...bill, status: '待核销' as const, log: [...(bill.log ?? []), { time, text: '审核账单' }] };
     if (action === 'cancel') return { ...bill, cancelled: true, log: [...(bill.log ?? []), { time, text: '撤销账单' }] };
     if (action === 'add') {
-      const additions = available.filter(expense => selectedIds.includes(expense.id) && expense.businessUnit === bill.businessUnit && expense.customer === bill.customer && expense.currency === bill.currency);
-      if (additions.length !== selectedIds.length) throw new Error('部分费用已变化，请重新选择。');
+      const additions = billExpenseCandidates(bill, billFees(bill, rows), available).filter(expense => selectedIds.includes(expense.id));
+      if (additions.length !== selectedIds.length) throw new Error('部分费用已变化或与账单的费用类型不一致，请重新选择。');
       const newLines = groupExpensesForBilling(additions).flatMap(group => group.lines);
       const lines = new Map(bill.lines.map(line => [line.rowKey ?? line.waybillNo, line]));
       for (const line of newLines) {

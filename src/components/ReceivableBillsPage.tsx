@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ReceivableDialog } from './ReceivableDetailsDrawer';
 import { FinanceFilters, FinanceList, downloadFinanceWorkbook, filterOptions, formatMoney, matchesFinanceFilters, type FilterValues, type FinanceColumn, type FinanceField } from './ReceivableList';
-import { billAmounts, billFees, billStatuses, listReceivableExpenses, loadDraftBills, updateReceivableBills, type BillFee, type BillStatus, type DraftBill, type ReceivableExpense } from './receivableExpensesData';
+import { billAmounts, billExpenseCandidates, billFees, billStatuses, listReceivableExpenses, loadDraftBills, updateReceivableBills, type BillFee, type BillStatus, type DraftBill, type ReceivableExpense } from './receivableExpensesData';
 import { demoReviewer, feeValue, loadReceivables, type ReceivableRow } from './receivableDetailsData';
 import { ChargeType, ReceivableNumbers } from './ReceivableIdentifiers';
-import { receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
+import { instructionSearchPlaceholder, receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
 
 function billStatus(bill: DraftBill): BillStatus {
   return bill.status ?? '未审核';
@@ -36,7 +36,7 @@ type BillRow = DraftBill & ReturnType<typeof billAmounts> & {
 };
 
 const splitBillFields: FinanceField[] = [
-  { key: 'instructionNo', label: '指令单号', placeholder: '输入完整指令单号' },
+  { key: 'instructionNo', label: '指令单号', placeholder: instructionSearchPlaceholder },
   { key: 'chargeType', label: '费用类型', emptyOption: '全部', options: [...splitChargeTypes] },
 ];
 
@@ -138,7 +138,7 @@ function BillsDrawer({ bill, candidates, close, onEdit }: {
         <tbody><tr>
           <td><button type="button" className="rv-icon" aria-label={expanded ? '收起费用明细' : '展开费用明细'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button></td>
           <td>{bill.id}</td><td><StatusTag status={billStatus(bill)} /></td><td>{bill.currency}</td><td>{formatMoney(bill.original)}</td><td>{formatMoney(bill.cny)}</td>
-          <td>{formatMoney(bill.writtenOff)}</td><td>{formatMoney(bill.outstanding)}</td><td>{new Set(bill.lines.map(line => line.waybillNo)).size}</td><td>{demoReviewer}</td><td>{bill.createdAt}</td>
+          <td>{formatMoney(bill.writtenOff)}</td><td>{formatMoney(bill.outstanding)}</td><td>{new Set(bill.fees.map(fee => fee.waybillNo)).size}</td><td>{demoReviewer}</td><td>{bill.createdAt}</td>
         </tr></tbody>
       </table>
     </div>
@@ -159,7 +159,7 @@ function BillsDrawer({ bill, candidates, close, onEdit }: {
       {mode === 'add' ? <div className="rf-candidate-list">{candidates.length ? candidates.map(expense => <label key={expense.id}>
         <input type="checkbox" checked={candidateIds.includes(expense.id)} onChange={event => setCandidateIds(event.target.checked ? [...candidateIds, expense.id] : candidateIds.filter(id => id !== expense.id))} />
         {expense.instructionNo ? `${expense.instructionNo} · ` : ''}{expense.waybillNo} · {expense.service} · {expense.currency} {formatMoney(expense.amountCents)}
-      </label>) : <p>暂无同经营单位、客户和币种的可添加费用。</p>}</div> : <p>将 {selected.length} 笔费用移回应收费用列表，账单金额随之更新。</p>}
+      </label>) : <p>暂无费用类型、经营单位、客户和币种均匹配的可添加费用。</p>}</div> : <p>将 {selected.length} 笔费用移回应收费用列表，账单金额随之更新。</p>}
       {error && <p className="rv-error" role="alert">{error}</p>}
       <div className="rv-dialog-actions"><button type="button" className="rv-button" onClick={closeModal}>取消</button><button type="button" className="rv-button rv-primary" disabled={mode === 'add' && !candidateIds.length} onClick={() => {
         try {
@@ -284,7 +284,7 @@ export default function ReceivableBillsPage({ addToast }: { addToast: (text: str
         }}>重算账单</button>
         <button type="button" className="rv-button rv-primary" onClick={() => request('logs')}>账单修改日志</button>
       </>} />
-    {drawer && <BillsDrawer bill={drawer} candidates={listReceivableExpenses(data.waybills, data.bills).filter(expense => expense.businessUnit === drawer.businessUnit && expense.customer === drawer.customer && expense.currency === drawer.currency)}
+    {drawer && <BillsDrawer bill={drawer} candidates={billExpenseCandidates(drawer, drawer.fees, listReceivableExpenses(data.waybills, data.bills))}
       close={() => setDrawerId('')} onEdit={(action, ids) => update(action, [drawer.id], ids)} />}
     {panel?.type === 'stats' && <ReceivableDialog title="应收对账单统计" onClose={() => setPanel(null)}>
       <dl className="rv-route"><dt>账单数</dt><dd>{targetRows.length}</dd>{([['人民币应收金额', 'cny'], ['已核销金额', 'writtenOff'], ['未核销金额', 'outstanding']] as const).map(([label, key]) => <div className="rf-stat-row" key={key}><dt>{label}</dt><dd>{formatMoney(targetRows.reduce((total, bill) => total + bill[key], 0))}</dd></div>)}</dl>

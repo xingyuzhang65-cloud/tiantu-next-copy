@@ -661,7 +661,7 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
                 <ModalField label='内部结算方式' required><select value={draft.internalSettlement} onChange={event => setDraft(current => ({ ...current, internalSettlement: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...new Set([...headSettlementOptions, draft.internalSettlement])].filter(Boolean).map(value => <option key={value}>{value}</option>)}</select></ModalField>
                 <ModalField label='销售代表' required><select value={draft.salesRep} onChange={(event) => setDraft((current) => ({ ...current, salesRep: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...salesNames, ...intendedSalesNames].map((item) => <option key={item}>{item}</option>)}</select></ModalField>
                 <ModalField label='财务代表' required><select value={draft.financeRep} onChange={event => setDraft(current => ({ ...current, financeRep: event.target.value }))} className={inputClass}><option value=''>请选择</option>{[...new Set([...financeNames, draft.financeRep])].filter(Boolean).map(value => <option key={value}>{value}</option>)}</select></ModalField>
-                <ModalField label='尾程结算方式' required>
+                <ModalField label='尾程计算方式' required>
                   <div>
                     <select id='customer-tail-settlement' required value={draft.tailSettlement}
                       aria-invalid={validateTailFinance && !draft.tailSettlement}
@@ -671,10 +671,10 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
                       <option value=''>请选择</option>
                       {[...new Set([...headSettlementOptions, draft.tailSettlement])].filter(Boolean).map(value => <option key={value}>{value}</option>)}
                     </select>
-                    {validateTailFinance && !draft.tailSettlement && <p id='customer-tail-settlement-error' role='alert' className='mt-1 text-red-600'>请选择尾程结算方式</p>}
+                    {validateTailFinance && !draft.tailSettlement && <p id='customer-tail-settlement-error' role='alert' className='mt-1 text-red-600'>请选择尾程计算方式</p>}
                   </div>
                 </ModalField>
-                <ModalField label='尾程财务代表' required>
+                <ModalField label='尾程成本代表' required>
                   <div>
                     <select id='customer-tail-finance-rep' required value={draft.tailFinanceRep}
                       aria-invalid={validateTailFinance && !draft.tailFinanceRep}
@@ -684,7 +684,7 @@ export default function CustomerManagementPage({ addToast, createSeed, onCreateS
                       <option value=''>请选择</option>
                       {[...new Set([...tailFinanceNames, draft.tailFinanceRep])].filter(Boolean).map(value => <option key={value}>{value}</option>)}
                     </select>
-                    {validateTailFinance && !draft.tailFinanceRep && <p id='customer-tail-finance-rep-error' role='alert' className='mt-1 text-red-600'>请选择尾程财务代表</p>}
+                    {validateTailFinance && !draft.tailFinanceRep && <p id='customer-tail-finance-rep-error' role='alert' className='mt-1 text-red-600'>请选择尾程成本代表</p>}
                   </div>
                 </ModalField>
                 <ModalField label='客户来源' required={drawerMode === 'create'}>

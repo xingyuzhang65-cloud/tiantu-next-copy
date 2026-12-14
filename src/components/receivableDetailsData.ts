@@ -1,4 +1,4 @@
-import { defaultTailFinance, receivableRowKey, splitDemoInstructions, splitDemoWaybill, type SplitChargeType } from './receivableSplitFields';
+import { defaultTailFinance, mockInstructionNumber, mockWaybillNumber, receivableRowKey, splitDemoInstructions, splitDemoWaybill, type ReceivableIdentifiers } from './receivableSplitFields';
 
 export const receivableStatuses = ['已收货', '已确认', '转运中', '已签收', '退件'] as const;
 export type ReceivableStatus = typeof receivableStatuses[number];
@@ -19,10 +19,7 @@ export interface ReceivableFee {
   reviewedAt?: string;
 }
 
-export interface ReceivableRow {
-  waybillNo: string;
-  chargeType?: SplitChargeType;
-  customerOrderNo?: string;
+export interface ReceivableRow extends ReceivableIdentifiers {
   references: string[];
   groupNo: string;
   instructionNo: string;
@@ -110,16 +107,19 @@ const sampleWeights = [
 // A fixed snapshot keeps the sample records and default date filter usable on any day.
 const currentSampleReceivables: ReceivableRow[] = Array.from({ length: 146 }, (_, index) => {
   const serial = String(index + 1).padStart(4, '0');
-  const waybillNo = `DEMO-US-${serial}`;
-  const pickedAt = `2026-12-${String(8 - Math.floor(index / 24)).padStart(2, '0')} 16:${String(58 - index % 24).padStart(2, '0')}:00`;
-  const orderedAt = `${pickedAt.slice(0, 10)} 10:20:00`;
+  const mockRowKey = `DEMO-US-${serial}`;
+  const date = `2026-12-${String(8 - Math.floor(index / 24)).padStart(2, '0')}`;
+  const brand = index % 3 === 1 ? 'AS' : 'TT';
+  const waybillNo = mockWaybillNumber(brand === 'AS' ? 'USSZAS' : 'USSZ', date, index + 101);
+  const pickedAt = `${date} 16:${String(58 - index % 24).padStart(2, '0')}:00`;
+  const orderedAt = `${date} 10:20:00`;
   const weight = sampleWeights[index % sampleWeights.length];
-  const reviewedAt = index > 4 && index % 5 === 0 ? `${pickedAt.slice(0, 10)} 18:30:00` : undefined;
-  const base = mockFee(`${waybillNo}-base`, '基础运费', 'KG', weight.price, index % 5 === 2 ? weight.price : Math.round(weight.billed * weight.price * 100) / 100, pickedAt, reviewedAt);
-  const labelFee = mockFee(`${waybillNo}-label`, '贴标费', '件', 0.5, weight.pieces * 0.5, pickedAt, reviewedAt);
+  const reviewedAt = index > 4 && index % 5 === 0 ? `${date} 18:30:00` : undefined;
+  const base = mockFee(`${mockRowKey}-base`, '基础运费', 'KG', weight.price, index % 5 === 2 ? weight.price : Math.round(weight.billed * weight.price * 100) / 100, pickedAt, reviewedAt);
+  const labelFee = mockFee(`${mockRowKey}-label`, '贴标费', '件', 0.5, weight.pieces * 0.5, pickedAt, reviewedAt);
   return {
-    waybillNo, references: [`DEMO-FBA-${serial}`], groupNo: waybillNo,
-    instructionNo: index % 4 === 1 ? `DEMO-INS-${serial}` : '', customer: ['示例客户 A', '示例客户 B', '示例客户 C', '示例客户 D'][index % 4],
+    mockRowKey, waybillNo, references: [`DEMO-FBA-${serial}`], groupNo: waybillNo,
+    instructionNo: index % 4 === 1 ? mockInstructionNumber(brand, date, index + 101) : '', customer: ['示例客户 A', '示例客户 B', '示例客户 C', '示例客户 D'][index % 4],
     customerType: index % 3 ? '直客' : '同行', customerLevel: index % 4 === 3 ? 'VIP' : '基础价格', service: services[index % 4],
     businessUnit: index % 4 === 1 ? '厦门天图' : '深圳天图', billOfLadingNo: index % 3 ? '' : `DEMO-BL-${serial}`,
     containerNo: index % 3 ? '' : `DEMO-CN-${serial}`, confirmed: index < 105 ? '否' : '是',
@@ -136,8 +136,8 @@ const currentSampleReceivables: ReceivableRow[] = Array.from({ length: 146 }, (_
     applicationNote: index === 6 ? '请核对申报资料' : '', extraRequest: index === 6 ? '包装费' : '',
     internalNote: index === 8 ? '等待出库资料' : '', note: '', pickedAt, orderedAt,
     fees: index % 5 < 3 ? [base] : [base, labelFee],
-    additions: index === 9 ? [mockFee(`${waybillNo}-extra`, '包装费', '票', 15, 15, pickedAt)] : [],
-    issues: index === 8 ? [mockFee(`${waybillNo}-issue`, '复核重量差额', '票', 12, 12, pickedAt)] : [],
+    additions: index === 9 ? [mockFee(`${mockRowKey}-extra`, '包装费', '票', 15, 15, pickedAt)] : [],
+    issues: index === 8 ? [mockFee(`${mockRowKey}-issue`, '复核重量差额', '票', 12, 12, pickedAt)] : [],
   };
 });
 
@@ -146,12 +146,13 @@ const historicalReceivables = historicalAmounts.map((amount, index): ReceivableR
   const source = currentSampleReceivables[index];
   const yearMonth = index === 0 ? '2025-12' : `2026-${String(5 + Math.floor(index / 4)).padStart(2, '0')}`;
   const date = `${yearMonth}-${String(9 + index).padStart(2, '0')}`;
-  const waybillNo = `DEMO-FIN-${String(index + 1).padStart(4, '0')}`;
+  const mockRowKey = `DEMO-FIN-${String(index + 1).padStart(4, '0')}`;
   const country = index === 0 ? '英国' : index % 5 === 0 ? '加拿大' : '美国';
+  const waybillNo = mockWaybillNumber(country === '英国' ? 'UKSZ' : 'USSZ', date, index + 1);
   const internalSettlement = ['半月结', '半月结', '月结15天', '现结', '月结30天'][index % 5];
-  const fee = mockFee(`${waybillNo}-fee`, amount < 0 ? '应收调整' : '基础运费', '票', Math.abs(amount), amount, `${date} 16:42:00`, `${date} 18:30:00`);
+  const fee = mockFee(`${mockRowKey}-fee`, amount < 0 ? '应收调整' : '基础运费', '票', Math.abs(amount), amount, `${date} 16:42:00`, `${date} 18:30:00`);
   return {
-    ...source, waybillNo, groupNo: waybillNo, references: [], instructionNo: '', billOfLadingNo: '', containerNo: '',
+    ...source, mockRowKey, waybillNo, groupNo: waybillNo, references: [], instructionNo: '', billOfLadingNo: '', containerNo: '',
     country, city: '', zip: '', warehouse: '', service: country === '英国' ? '英国海派-NBS' : country === '加拿大' ? '加拿大海外仓中转-OUT' : source.service,
     businessUnit: index === 0 ? '义乌天图' : source.businessUnit, orderedAt: `${date} 10:26:00`, pickedAt: fee.chargeTime,
     settlement: internalSettlement, internalSettlement, confirmed: '是', status: '已确认',
@@ -167,15 +168,31 @@ export interface SplitFinanceConfig {
   tailFinanceRep: string;
 }
 
-function splitSampleRows(waybillNo: string, instructions: string[], config: SplitFinanceConfig, reviewed: boolean): ReceivableRow[] {
+interface MockNumbers {
+  waybillNo: string;
+  instructions: string[];
+}
+
+function splitSampleRows(waybillNo: string, instructions: string[], config: SplitFinanceConfig, reviewed: boolean, previousNumbers?: MockNumbers): ReceivableRow[] {
   const source = currentSampleReceivables[2];
+  const feeExamples = [
+    { name: '头程基础运费', amount: 280 },
+    { name: '尾程派送费', amount: 85 },
+    { name: '尾程转仓费', amount: 120 },
+    { name: '尾程操作费', amount: 45 },
+    { name: '尾程增值服务费', amount: 60 },
+  ];
   return ['', ...instructions].map((instructionNo, index) => {
     const chargeType = instructionNo ? '尾程' : '头程';
     const settlement = instructionNo ? config.tailSettlement || defaultTailFinance.tailSettlement : config.headSettlement;
-    const amount = [280, 85, 120, 45][index];
-    const fee = mockFee(`${waybillNo}-${instructionNo || 'HEAD'}-fee`, ['头程基础运费', '尾程派送费', '尾程转仓费', '尾程操作费'][index], '票', amount, amount, source.pickedAt, reviewed ? '2026-12-08 18:30:00' : undefined);
+    const { name, amount } = feeExamples[index] ?? feeExamples[4];
+    // Existing local reviews and bills still reference these original fixture keys and fee IDs.
+    const feeWaybillNo = previousNumbers?.waybillNo ?? waybillNo;
+    const feeInstructionNo = previousNumbers?.instructions[index - 1] ?? instructionNo;
+    const mockRowKey = previousNumbers ? receivableRowKey({ chargeType, waybillNo: feeWaybillNo, instructionNo: feeInstructionNo }) : undefined;
+    const fee = mockFee(`${feeWaybillNo}-${feeInstructionNo || 'HEAD'}-fee`, name, '票', amount, amount, source.pickedAt, reviewed ? '2026-12-08 18:30:00' : undefined);
     return {
-      ...source, chargeType, instructionNo, waybillNo, groupNo: waybillNo, customerOrderNo: `CUS-${waybillNo}`, references: [],
+      ...source, mockRowKey, chargeType, instructionNo, waybillNo, groupNo: waybillNo, customerOrderNo: `CUS-${waybillNo}`, references: [],
       customer: config.customer, settlement, internalSettlement: settlement, applicationNote: '', internalNote: '',
       financeRep: instructionNo ? config.tailFinanceRep || defaultTailFinance.tailFinanceRep : config.headFinanceRep,
       service: instructionNo ? '海外中转 · 尾程' : '海外中转 · 头程', fees: [fee], additions: [], issues: [],
@@ -184,10 +201,16 @@ function splitSampleRows(waybillNo: string, instructions: string[], config: Spli
 }
 
 const exampleFinance: SplitFinanceConfig = { customer: '演示中转客户', headSettlement: '月结30天', headFinanceRep: '天贵（郑嘉慧）', ...defaultTailFinance };
-export const splitBillExampleWaybill = 'DEMO-TR-BILL-01';
+const previousPushNumbers: MockNumbers = { waybillNo: 'DEMO-TR-PUSH-01', instructions: ['DEMO-INS-PUSH-01', 'DEMO-INS-PUSH-02', 'DEMO-INS-PUSH-03'] };
+export const splitBillExampleWaybill = mockWaybillNumber('USSZ', '2026-12-03', 41);
 export const sampleReceivables = [
-  ...splitSampleRows('DEMO-TR-0001', ['DEMO-INS-01', 'DEMO-INS-02', 'DEMO-INS-03'], exampleFinance, true),
-  ...splitSampleRows(splitBillExampleWaybill, ['DEMO-INS-BILL-01', 'DEMO-INS-BILL-02', 'DEMO-INS-BILL-03'], exampleFinance, true),
+  ...splitSampleRows('USSZ202611300003', ['TT-20261202-0003', 'TT-20261202-0002'], exampleFinance, true),
+  ...splitSampleRows('USSZAS2611230006', ['AS-20261126-0005', 'AS-20261126-0004', 'AS-20261126-0003', 'AS-20261126-0002'], exampleFinance, true),
+  ...splitSampleRows('USSZ2611240004', ['TT-20261126-0007'], exampleFinance, true),
+  ...splitSampleRows(mockWaybillNumber('USSZAS', '2026-12-01', 30), [11, 12, 13].map(serial => mockInstructionNumber('AS', '2026-12-02', serial)), exampleFinance, true,
+    { waybillNo: 'DEMO-TR-0001', instructions: ['DEMO-INS-01', 'DEMO-INS-02', 'DEMO-INS-03'] }),
+  ...splitSampleRows(splitBillExampleWaybill, [21, 22, 23].map(serial => mockInstructionNumber('TT', '2026-12-04', serial)), exampleFinance, true,
+    { waybillNo: 'DEMO-TR-BILL-01', instructions: ['DEMO-INS-BILL-01', 'DEMO-INS-BILL-02', 'DEMO-INS-BILL-03'] }),
   ...currentSampleReceivables, ...historicalReceivables,
 ];
 
@@ -198,11 +221,18 @@ type FeeChanges = Pick<ReceivableRow, FeeSection>;
 export function loadSplitPushRows(): ReceivableRow[] {
   const rows: unknown = JSON.parse(localStorage.getItem(splitPushKey) || '[]');
   if (!Array.isArray(rows)) throw new Error('无法读取拆分演示记录');
-  return rows;
+  return (rows as ReceivableRow[]).map(row => {
+    if (row.waybillNo !== previousPushNumbers.waybillNo) return row;
+    const instructionIndex = previousPushNumbers.instructions.indexOf(row.instructionNo);
+    return {
+      ...row, mockRowKey: receivableRowKey(row), waybillNo: splitDemoWaybill, groupNo: splitDemoWaybill, customerOrderNo: `CUS-${splitDemoWaybill}`,
+      instructionNo: splitDemoInstructions[instructionIndex] ?? row.instructionNo,
+    };
+  });
 }
 
 export async function pushSplitReceivable(instructionNo: string, config: SplitFinanceConfig) {
-  const candidate = splitSampleRows(splitDemoWaybill, splitDemoInstructions, config, false).find(row => row.instructionNo === instructionNo);
+  const candidate = splitSampleRows(splitDemoWaybill, splitDemoInstructions, config, false, previousPushNumbers).find(row => row.instructionNo === instructionNo);
   if (!candidate) throw new Error('演示指令单不存在');
   const push = () => {
     const rows = loadSplitPushRows();

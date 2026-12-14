@@ -6,22 +6,22 @@ import { createWorkbook } from './overtimeWorkbook';
 import { demoReviewer, feeTotal, feeValue, loadReceivables, localDateTime, receivableStatuses, reviewTime, saveReceivableChanges, type ReceivableRow, type ReceivableStatus } from './receivableDetailsData';
 import './ReceivableDetailsPage.css';
 import { ChargeType, ReceivableNumbers } from './ReceivableIdentifiers';
-import { matchesInstruction, receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
+import { instructionSearchPlaceholder, matchesInstruction, receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
 
 type DateKey = 'pickedAt' | 'orderedAt' | 'reviewedAt';
 type TextKey = Exclude<keyof ReceivableRow, DateKey> | 'keyword' | 'auditStatus' | 'reviewer';
 type DateRange = [string, string];
-type Filters = Partial<Record<TextKey, string>> & Partial<Record<DateKey, DateRange>> & { searchBy: 'keyword' | 'waybillNo' | 'references' };
+type Filters = Partial<Record<TextKey, string>> & Partial<Record<DateKey, DateRange>> & { searchBy: 'keyword' | 'waybillNo' | 'references' | 'instructionNo' };
 type FilterField =
   | { key: DateKey; label: string; kind: 'date' }
   | { key: TextKey; label: string; kind?: 'batch' | 'select'; placeholder?: string };
 
 const filterFields: FilterField[] = [
-  { key: 'keyword', label: '关键字', kind: 'batch', placeholder: '输入查询单号，多个用“;”隔开' },
+  { key: 'keyword', label: '关键字', kind: 'batch', placeholder: '输入运单号、指令单号等，多个用“;”隔开' },
   { key: 'groupNo', label: '集团单号', kind: 'batch', placeholder: '支持批量查询' },
   { key: 'businessUnit', label: '经营单位' },
   { key: 'billOfLadingNo', label: '提单号', kind: 'batch', placeholder: '输入提单号（支持批量）' },
-  { key: 'instructionNo', label: '指令单号', placeholder: '输入完整指令单号' },
+  { key: 'instructionNo', label: '指令单号', kind: 'batch', placeholder: instructionSearchPlaceholder },
   { key: 'chargeType', label: '费用类型', kind: 'select', placeholder: '全部' },
   { key: 'confirmed', label: '确认数据', kind: 'select' },
   { key: 'customer', label: '客户' },
@@ -70,16 +70,17 @@ function matchesFilters(row: ReceivableRow, filters: Filters) {
     }
     const query = filters[field.key]?.trim().toLowerCase();
     if (!query) return true;
-    if (field.key === 'instructionNo') return matchesInstruction(row.instructionNo, query);
+    const keywordType = field.key === 'keyword' ? filters.searchBy : undefined;
+    if (field.key === 'instructionNo' || keywordType === 'instructionNo') return matchesInstruction(row.instructionNo, query);
     const value = filterValue(row, field.key).toLowerCase();
     if (field.kind === 'select') return value === query;
     if (field.kind !== 'batch') return value.includes(query);
     const tokens = query.split(/[;,，；\s]+/).filter(Boolean);
-    const searchValues = field.key !== 'keyword' ? [value] : {
-      keyword: [row.waybillNo, row.groupNo, ...row.references],
+    const searchValues = keywordType ? {
+      keyword: [row.waybillNo, row.groupNo, row.instructionNo ?? '', ...row.references],
       waybillNo: [row.waybillNo],
       references: row.references,
-    }[filters.searchBy].map(item => item.toLowerCase());
+    }[keywordType].map(item => item.toLowerCase()) : [value];
     return tokens.length === 0 || tokens.some(token => searchValues.some(item => item.includes(token)));
   });
 }
@@ -249,9 +250,9 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
             if (field.key === 'keyword') {
               return <div className="rv-keyword" key={field.key}>
                 <select aria-label="查询单号类型" value={draft.searchBy} onChange={(event) => setDraft(current => ({ ...current, searchBy: event.target.value as Filters['searchBy'] }))}>
-                  <option value="keyword">关键字</option><option value="waybillNo">运单号</option><option value="references">参考号</option>
+                  <option value="keyword">关键字</option><option value="waybillNo">运单号</option><option value="references">参考号</option><option value="instructionNo">指令单号</option>
                 </select>
-                <input aria-label="关键字" maxLength={2000} placeholder={field.placeholder} value={draft.keyword ?? ''} onChange={(event) => setDraft(current => ({ ...current, keyword: event.target.value }))} />
+                <input aria-label="关键字" maxLength={2000} placeholder={draft.searchBy === 'instructionNo' ? instructionSearchPlaceholder : field.placeholder} value={draft.keyword ?? ''} onChange={(event) => setDraft(current => ({ ...current, keyword: event.target.value }))} />
               </div>;
             }
             const options = field.key === 'chargeType' ? splitChargeTypes : field.kind === 'select' ? [...new Set(rows.map(row => filterValue(row, field.key)).filter(Boolean))] : [];

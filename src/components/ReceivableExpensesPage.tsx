@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { ReceivableDialog } from './ReceivableDetailsDrawer';
 import { FinanceFilters, FinanceList, downloadFinanceWorkbook, filterOptions, formatMoney, matchesFinanceFilters, type FilterValues, type FinanceColumn, type FinanceField } from './ReceivableList';
-import { applyReceivableExpenseAction, expenseTotals, groupExpensesForBilling, listReceivableExpenses, loadDraftBills, type DraftBill, type ReceivableExpense } from './receivableExpensesData';
+import { applyReceivableExpenseAction, expenseTotals, groupExpensesForBilling, hasMixedExpenseTypes, listReceivableExpenses, loadDraftBills, mixedBillExpenseMessage, type DraftBill, type ReceivableExpense } from './receivableExpensesData';
 import { loadReceivables } from './receivableDetailsData';
 import { ChargeType, ReceivableNumbers } from './ReceivableIdentifiers';
-import { receivableChargeType, receivableIdentifiers, splitChargeTypes } from './receivableSplitFields';
+import { instructionSearchPlaceholder, receivableChargeType, receivableIdentifiers, splitChargeTypes } from './receivableSplitFields';
 
 const batchPlaceholder = '支持批量搜索，多个用逗号隔开';
 const columns: FinanceColumn<ReceivableExpense>[] = [
   { label: '运单号', width: 216, fixed: 'left', read: row => <ReceivableNumbers row={row} /> },
-  { label: '费用类型', width: 83, read: row => <ChargeType value={receivableChargeType(row)} /> },
   { label: '集团单号', width: 145, read: row => row.groupNo },
+  { label: '指令单号', width: 150, read: row => <span>{row.instructionNo?.trim()}</span> },
+  { label: '费用类型', width: 83, read: row => <ChargeType value={receivableChargeType(row)} /> },
   { label: '经营单位', width: 112, read: row => row.businessUnit },
   { label: '客户', width: 146, read: row => row.customer },
   { label: '服务', width: 185, read: row => row.service },
@@ -45,9 +46,9 @@ export default function ReceivableExpensesPage({ addToast, openBills }: { addToa
   const [error, setError] = useState('');
   const fields = useMemo<FinanceField[]>(() => [
     { key: 'waybillNo', label: '运单号', placeholder: batchPlaceholder },
-    { key: 'instructionNo', label: '指令单号', placeholder: '输入完整指令单号' },
-    { key: 'chargeType', label: '费用类型', emptyOption: '全部', options: [...splitChargeTypes] },
     { key: 'groupNo', label: '集团单号', placeholder: batchPlaceholder },
+    { key: 'instructionNo', label: '指令单号', placeholder: instructionSearchPlaceholder },
+    { key: 'chargeType', label: '费用类型', emptyOption: '全部', options: [...splitChargeTypes] },
     { key: 'businessUnit', label: '经营单位' }, { key: 'country', label: '国家' }, { key: 'customer', label: '客户' },
     { key: 'salesRep', label: '销售代表', placeholder: '请选择', options: filterOptions<ReceivableExpense>(data.rows, row => row.salesRep) },
     { key: 'financeRep', label: '财务代表' },
@@ -73,13 +74,17 @@ export default function ReceivableExpensesPage({ addToast, openBills }: { addToa
     }
   }
 
-  const expenseExportColumns = columns.filter(column => column.label !== '运单号' && column.label !== '费用类型');
+  const expenseExportColumns = columns.filter(column => !['运单号', '指令单号', '费用类型'].includes(column.label));
 
   return <main className="rv-page rf-page rf-expenses" aria-label="应收费用">
     <FinanceFilters label="应收费用查询" fields={fields} onApply={next => { setFilters(next); setSelected([]); }} />
     {data.error && <p className="rv-error" role="alert">{data.error}</p>}
     <FinanceList label="应收费用列表" rows={rows} columns={columns} selected={selected} onSelect={setSelected} defaultPageSize={500} actions={<>
-      <button type="button" className="rv-button rv-primary" disabled={!checked.length} onClick={() => { setError(''); setPanel('bill'); }}>生成账单</button>
+      <button type="button" className="rv-button rv-primary" disabled={!checked.length} onClick={() => {
+        if (hasMixedExpenseTypes(checked)) return addToast(mixedBillExpenseMessage, 'warning');
+        setError('');
+        setPanel('bill');
+      }}>生成账单</button>
       <button type="button" className="rv-button rv-primary" disabled={!checked.length} onClick={() => { setError(''); setPanel('review'); }}>重新审核</button>
       <button type="button" className="rv-button rv-primary" disabled={!exportRows.length} onClick={() => downloadFinanceWorkbook('应收费用', ['指令单号', '运单号', '客户单号', '费用类型', ...expenseExportColumns.map(column => column.label)], exportRows.map(row => [...receivableIdentifiers(row), receivableChargeType(row), ...expenseExportColumns.map(column => String(column.read(row) ?? ''))]))}>导出</button>
       <button type="button" className="rv-button rv-primary" onClick={() => setPanel('stats')}>查看统计</button>
