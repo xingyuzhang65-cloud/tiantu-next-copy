@@ -12,6 +12,7 @@ export interface FinanceField {
   key: string;
   label: string;
   options?: string[];
+  optionsFor?: (draft: FilterValues) => string[];
   date?: boolean;
   emptyOption?: string;
   placeholder?: string;
@@ -56,14 +57,15 @@ export function downloadFinanceWorkbook(title: string, headers: string[], data: 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function FinanceFilters({ label, fields, onApply, collapsedCount = 4 }: {
+export function FinanceFilters({ label, fields, onApply, collapsedCount = 4, defaultExpanded = true }: {
   label: string;
   fields: FinanceField[];
   onApply: (filters: FilterValues) => void;
   collapsedCount?: number;
+  defaultExpanded?: boolean;
 }) {
   const [draft, setDraft] = useState<FilterValues>({});
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   return <form className="rv-card rv-filters rf-filters" aria-label={label} onSubmit={event => { event.preventDefault(); onApply(draft); }}>
     <div className="rv-filter-grid">
       {fields.slice(0, expanded ? fields.length : collapsedCount).map(field => {
@@ -72,11 +74,21 @@ export function FinanceFilters({ label, fields, onApply, collapsedCount = 4 }: {
           const [from, to] = Array.isArray(value) ? value : ['', ''];
           return <div className="rv-date-filter" key={field.key}><OvertimeDateRange label={field.label} from={from} to={to} onChange={(start, end) => setDraft(current => ({ ...current, [field.key]: [start, end] }))} /></div>;
         }
-        const change = (next: string) => setDraft(current => ({ ...current, [field.key]: next }));
+        const options = field.optionsFor?.(draft) ?? field.options;
+        const change = (next: string) => setDraft(current => {
+          const updated = { ...current, [field.key]: next };
+          for (const dependent of fields) {
+            const selected = updated[dependent.key];
+            if (dependent.optionsFor && typeof selected === 'string' && selected && !dependent.optionsFor(updated).includes(selected)) {
+              delete updated[dependent.key];
+            }
+          }
+          return updated;
+        });
         return <label className="rv-field" key={field.key}>
           <span>{field.label}</span>
-          {field.options ? <select value={String(value ?? '')} onChange={event => change(event.target.value)}>
-            <option value="">{field.emptyOption ?? field.placeholder ?? field.label}</option>{field.options.map(option => <option key={option}>{option}</option>)}
+          {options ? <select value={String(value ?? '')} onChange={event => change(event.target.value)}>
+            <option value="">{field.emptyOption ?? field.placeholder ?? field.label}</option>{options.map(option => <option key={option}>{option}</option>)}
           </select> : <input type={field.amount ? 'number' : 'text'} step={field.amount ? '0.01' : undefined} placeholder={field.placeholder ?? field.label} maxLength={2000} value={String(value ?? '')} onChange={event => change(event.target.value)} />}
         </label>;
       })}
@@ -117,6 +129,9 @@ export function FinanceList<T extends { id: string }>({ label, rows, columns, se
   const selectAll = useRef<HTMLInputElement>(null);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
+  const first = Math.max(2, Math.min(currentPage - 2, pageCount - 5));
+  const pageNumbers = pageCount <= 7 ? Array.from({ length: pageCount }, (_, i) => i + 1)
+    : [1, ...Array.from({ length: 5 }, (_, i) => first + i), pageCount];
   const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const pageIds = pageRows.map(row => row.id);
   const all = pageIds.length > 0 && pageIds.every(id => selected.includes(id));
@@ -160,7 +175,10 @@ export function FinanceList<T extends { id: string }>({ label, rows, columns, se
       <span aria-live="polite">共 {rows.length} 条</span>
       <select aria-label="每页条数" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[20, 50, 100, 500].map(size => <option key={size} value={size}>{size} 条/页</option>)}</select>
       <button type="button" className="rv-icon" aria-label="上一页" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={15} /></button>
-      {Array.from({ length: pageCount }, (_, index) => index + 1).map(number => <button type="button" className="rv-page-number" key={number} aria-current={currentPage === number ? 'page' : undefined} onClick={() => setPage(number)}>{number}</button>)}
+      {pageNumbers.map((number, index) => <span key={number}>
+        {index > 0 && number > pageNumbers[index - 1] + 1 && <span aria-hidden="true"> … </span>}
+        <button type="button" className="rv-page-number" aria-current={currentPage === number ? 'page' : undefined} onClick={() => setPage(number)}>{number}</button>
+      </span>)}
       <button type="button" className="rv-icon" aria-label="下一页" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight size={15} /></button>
       <form className="rv-page-jump" onSubmit={event => { event.preventDefault(); setPage(Math.max(1, Math.min(Number(jumpPage) || 1, pageCount))); }}><label>前往<input aria-label="页码" type="number" min="1" max={pageCount} value={jumpPage} onChange={event => setJumpPage(event.target.value)} />页</label></form>
     </footer>

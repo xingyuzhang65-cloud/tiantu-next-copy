@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {calculate,commit,historyRules} from './trucking';
+import {sampleReceivables} from './receivableDetailsData';
+import {freezeCosts,billFees,loadDraftBills} from './receivableExpensesData';
+const memory=new Map();
+Object.defineProperty(globalThis,'localStorage',{value:{getItem:(k:string)=>memory.get(k)??null,setItem:(k:string,v:string)=>memory.set(k,v)}});
+const initial=historyRules();
+assert.equal(initial.length,146);
+assert.equal(new Set(initial.map(r=>r.id)).size,146);
+const row={...sampleReceivables[0],station:'厦门仓',departurePort:'盐田港',billedWeight:235.6};
+assert.equal(calculate(row,initial).amount,'54.19');
+for(const [weight,cost] of [[100,'23.00'],[120,'27.60'],[0,'0.00'],[-1,null],[0.5,'0.12']] as const)
+ assert.equal(calculate({...row,billedWeight:weight},initial).amount,cost);
+for(const patch of [{instructionNo:'a'},{billOfLadingNo:''},{station:''},{orderedAt:'2026-11-30 23:59:59'}])
+ assert.equal(calculate({...row,...patch},initial).amount,null);
+const rule=initial.find(r=>r.warehouse==='厦门仓'&&r.port==='盐田')!;
+const fresh={...rule,port:'南沙'};
+for(const price of ['','-1','1.222','abc'])assert.throws(()=>commit([{...fresh,price}]));
+assert.throws(()=>commit([fresh,rule]));
+assert.throws(()=>commit([fresh,fresh]));
+assert.equal(memory.size,0);
+const versions=commit([{...rule,price:'0.25'}],rule);
+assert.throws(()=>commit([rule],rule));
+assert.equal(calculate(row,versions).amount,'54.19');
+assert.equal(calculate({...row,orderedAt:'2030-01-01 00:00:00',billedWeight:100},versions).amount,'25.00');
+assert.equal(calculate({...row,departurePort:'南沙港'},commit([fresh])).amount,null);
+const fees=['b','a','c'].map((id,i)=>({...row.fees[0],id,name:i===2?'贴标费':'基础运费'}));
+const bill={...loadDraftBills()[0],lines:[{rowKey:row.mockRowKey||row.waybillNo,waybillNo:row.waybillNo,feeIds:['a','b','c'],amountCents:100}]};
+const trucking=freezeCosts(bill,[{...row,fees}]);
+assert.deepEqual(billFees({...bill,trucking},[{...row,fees,billedWeight:1}]).map(f=>f.truckingAmount),['0.00','54.19','0.00']);
+assert.equal(loadDraftBills().find(b=>b.id==='DEMO-AR-TRUCK-01')?.trucking?.['truck-a-base']?.amount,'23.00');

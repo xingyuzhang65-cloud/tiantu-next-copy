@@ -1,3 +1,4 @@
+import {amountTitle,calculate,historyRules} from './trucking';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, Search, Settings } from 'lucide-react';
 import OvertimeDateRange from './OvertimeDateRange';
@@ -7,6 +8,7 @@ import { demoReviewer, feeTotal, feeValue, loadReceivables, localDateTime, recei
 import './ReceivableDetailsPage.css';
 import { ChargeType, ReceivableNumbers } from './ReceivableIdentifiers';
 import { instructionSearchPlaceholder, matchesInstruction, receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
+import { DEPARTURE_PORTS, departurePortText } from './departurePorts';
 
 type DateKey = 'pickedAt' | 'orderedAt' | 'reviewedAt';
 type TextKey = Exclude<keyof ReceivableRow, DateKey> | 'keyword' | 'auditStatus' | 'reviewer';
@@ -14,7 +16,7 @@ type DateRange = [string, string];
 type Filters = Partial<Record<TextKey, string>> & Partial<Record<DateKey, DateRange>> & { searchBy: 'keyword' | 'waybillNo' | 'references' | 'instructionNo' };
 type FilterField =
   | { key: DateKey; label: string; kind: 'date' }
-  | { key: TextKey; label: string; kind?: 'batch' | 'select'; placeholder?: string };
+  | { key: TextKey; label: string; kind?: 'batch' | 'select' | 'multi'; placeholder?: string };
 
 const filterFields: FilterField[] = [
   { key: 'keyword', label: '关键字', kind: 'batch', placeholder: '输入运单号、指令单号等，多个用“;”隔开' },
@@ -37,6 +39,7 @@ const filterFields: FilterField[] = [
   { key: 'financeRep', label: '财务代表' },
   { key: 'country', label: '国家' },
   { key: 'station', label: '拣货货站' },
+  { key: 'departurePort', label: '起运港', kind: 'multi' },
   { key: 'auditStatus', label: '审核状态', kind: 'select' },
   { key: 'locked', label: '锁单', kind: 'select' },
   { key: 'customs', label: '报关方式', kind: 'select' },
@@ -62,6 +65,7 @@ function filterValue(row: ReceivableRow, key: TextKey) {
 
 function matchesFilters(row: ReceivableRow, filters: Filters) {
   return filterFields.every((field) => {
+    if (field.kind === 'multi') return true;
     if (field.kind === 'date') {
       const [from, to] = filters[field.key] ?? ['', ''];
       if (!from && !to) return true;
@@ -86,7 +90,7 @@ function matchesFilters(row: ReceivableRow, filters: Filters) {
 }
 
 interface Column {
-  key: keyof ReceivableRow | 'receivable';
+  key: keyof ReceivableRow | 'receivable' | 'trucking';
   label: string;
   width: number;
   render?: (row: ReceivableRow) => ReactNode;
@@ -95,6 +99,7 @@ interface Column {
 const columns: Column[] = [
   { key: 'chargeType', label: '费用类型', width: 83, render: row => <ChargeType value={receivableChargeType(row)} /> },
   { key: 'groupNo', label: '集团单号', width: 132 }, { key: 'customer', label: '客户名称', width: 118 },
+  { key:'trucking',label:amountTitle,width:164 },
   { key: 'service', label: '服务', width: 158 }, { key: 'businessUnit', label: '经营单位', width: 90 },
   { key: 'applicationNote', label: '申请备注', width: 115 }, { key: 'extraRequest', label: '附加费申请', width: 108 },
   { key: 'salesRep', label: '销售代表', width: 90 }, { key: 'followUpRep', label: '跟单代表', width: 90 },
@@ -106,7 +111,7 @@ const columns: Column[] = [
   { key: 'flag', label: '标识', width: 112 },
   { key: 'receivable', label: '应收', width: 230, render: (row) => row.fees.length ? row.fees.map((fee) => <span className="rv-fee-line" key={fee.id}>{fee.amount} {fee.currency} {fee.name} ({fee.unitPrice}/{fee.unit})</span>) : '—' },
   { key: 'internalNote', label: '内部备注', width: 122 }, { key: 'note', label: '备注', width: 115 },
-  { key: 'station', label: '拣货货站', width: 92 }, { key: 'pickedAt', label: '拣货时间', width: 152 },
+  { key: 'station', label: '拣货货站', width: 92 }, { key: 'departurePort', label: '起运港', width: 92, render: row => departurePortText(row.departurePort) }, { key: 'pickedAt', label: '拣货时间', width: 152 },
   { key: 'orderedAt', label: '下单时间', width: 152 }, { key: 'locked', label: '锁单', width: 62 },
   { key: 'warehouse', label: '仓库代码', width: 94 }, { key: 'zip', label: '邮编', width: 82 },
   { key: 'customs', label: '报关方式', width: 94 }, { key: 'tax', label: '交税方式', width: 90 },
@@ -131,15 +136,16 @@ const fixedStyles = fixedColumns.map((column, index): CSSProperties => ({
 }));
 
 function exportRows(rows: ReceivableRow[], byWaybill: boolean) {
+  const rules=historyRules();
   const headers = byWaybill
-    ? ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', '经营单位', '服务', '运单状态', '审核状态', '应收合计(CNY)', '应收追加合计(CNY)']
-    : ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', '费用归属', '费用名称', '计量单位', '单价(原币)', '币种', '原币应收金额', '汇率', '人民币应收金额', '审核状态'];
+    ? ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', amountTitle, '经营单位', '服务', '起运港', '运单状态', '审核状态', '应收合计(CNY)', '应收追加合计(CNY)']
+    : ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', amountTitle, '起运港', '费用归属', '费用名称', '计量单位', '单价(原币)', '币种', '原币应收金额', '汇率', '人民币应收金额', '审核状态'];
   const values = byWaybill
-    ? rows.map(row => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, row.businessUnit, row.service, row.status, filterValue(row, 'auditStatus'), feeTotal(row.fees), feeTotal(row.additions)])
+    ? rows.map(row => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, calculate(row,rules).amount ?? '', row.businessUnit, row.service, row.departurePort || '', row.status, filterValue(row, 'auditStatus'), feeTotal(row.fees), feeTotal(row.additions)])
     : rows.flatMap(row => [
       ...row.fees.map(fee => ({ fee, source: '应收明细' })),
       ...row.additions.map(fee => ({ fee, source: '应收追加明细' })),
-    ].map(({ fee, source }) => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, source, fee.name, fee.unit, fee.unitPrice, fee.currency, fee.amount, fee.rate, feeValue(fee), fee.reviewedAt ? '已审核' : '未审核']));
+    ].map(({ fee, source }) => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, calculate(row,rules).amount ?? '', row.departurePort || '', source, fee.name, fee.unit, fee.unitPrice, fee.currency, fee.amount, fee.rate, feeValue(fee), fee.reviewedAt ? '已审核' : '未审核']));
   if (!values.length) return false;
   const title = byWaybill ? '应收明细-运单维度' : '应收明细-费用维度';
   const url = URL.createObjectURL(createWorkbook(headers, values, title));
@@ -159,6 +165,9 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
   const [rows, setRows] = useState(loadReceivables);
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [draftPorts, setDraftPorts] = useState<string[]>([]);
+  const [portFilters, setPortFilters] = useState<string[]>([]);
+  const [portDropdownOpen, setPortDropdownOpen] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [tab, setTab] = useState<StatusTab>('已收货');
   const [selected, setSelected] = useState<string[]>([]);
@@ -172,13 +181,16 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const table = useRef<HTMLDivElement>(null);
   const selectAll = useRef<HTMLInputElement>(null);
-  const filtered = rows.filter(row => matchesFilters(row, filters));
+  const portOptions = [...new Set([...DEPARTURE_PORTS, ...rows.map(row => row.departurePort).filter(Boolean)])];
+  const filtered = rows.filter(row => matchesFilters(row, filters) && (!portFilters.length || portFilters.includes(row.departurePort)));
   const inTab = tab === '全部' ? filtered : filtered.filter(row => row.status === tab);
   const pageCount = Math.max(1, Math.ceil(inTab.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pageRows = inTab.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selectedInTab = inTab.filter(row => selected.includes(receivableRowKey(row)));
   const auditCandidates = selectedInTab.filter(row => [...row.fees, ...row.additions].some(fee => !fee.reviewedAt));
+  let rules:ReturnType<typeof historyRules>|undefined;
+  try {rules=historyRules()} catch {rules=undefined}
   const visibleColumns = columns.filter(column => !hiddenColumns.includes(column.key));
   const drawerRow = rows.find(row => receivableRowKey(row) === drawerId);
   const allOnPageSelected = pageRows.length > 0 && pageRows.every(row => selected.includes(receivableRowKey(row)));
@@ -187,8 +199,9 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
   useEffect(() => { if (selectAll.current) selectAll.current.indeterminate = partialPageSelected; }, [partialPageSelected]);
   useEffect(() => { table.current?.scrollTo({ top: 0 }); setJumpPage(String(currentPage)); }, [currentPage, filters, tab, pageSize]);
 
-  function apply(next: Filters) {
+  function apply(next: Filters, nextPorts: string[] = portFilters) {
     setFilters(next);
+    setPortFilters(nextPorts);
     setSelected([]);
     setPage(1);
   }
@@ -223,7 +236,7 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
 
   function download(byWaybill: boolean, selectedOnly = false) {
     const exportData = selectedInTab.length || selectedOnly ? selectedInTab : inTab;
-    if (!exportRows(exportData, byWaybill)) addToast('当前没有可导出的数据', 'warning');
+    try { if (!exportRows(exportData, byWaybill)) addToast('当前没有可导出的数据', 'warning'); } catch {addToast('导出失败，请重试','warning')}
   }
 
   function togglePageSelection() {
@@ -240,9 +253,24 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
 
   return (
     <main className="rv-page" aria-label="应收明细">
-      <form className="rv-filters rv-card" aria-label="应收明细查询" onSubmit={(event) => { event.preventDefault(); apply(draft); }}>
+      <form className="rv-filters rv-card" aria-label="应收明细查询" onSubmit={(event) => { event.preventDefault(); setPortDropdownOpen(false); apply(draft, draftPorts); }}>
         <div className="rv-filter-grid">
           {filterFields.slice(0, expanded ? filterFields.length : 8).map((field) => {
+            if (field.key === 'departurePort') {
+              const allPortsSelected = portOptions.length > 0 && portOptions.every(port => draftPorts.includes(port));
+              return <div className="rv-field rv-multi-field" key={field.key}><span>{field.label}</span>
+                <div className="rv-multi" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPortDropdownOpen(false); }}>
+                  <button type="button" className="rv-multi-toggle" aria-haspopup="listbox" aria-expanded={portDropdownOpen} onClick={() => setPortDropdownOpen(open => !open)}>
+                    <span>{draftPorts.length === 0 ? '全部' : draftPorts.length === 1 ? draftPorts[0] : `已选 ${draftPorts.length} 个`}</span>
+                    <ChevronDown size={14} />
+                  </button>
+                  {portDropdownOpen && <div className="rv-multi-menu" role="listbox" aria-multiselectable="true" aria-label="起运港">
+                    <label className="rv-multi-all"><input type="checkbox" checked={allPortsSelected} onChange={() => setDraftPorts(allPortsSelected ? [] : [...portOptions])} />全选</label>
+                    {portOptions.map(port => <label key={port}><input type="checkbox" checked={draftPorts.includes(port)} onChange={event => setDraftPorts(current => event.target.checked ? [...current, port] : current.filter(item => item !== port))} />{port}</label>)}
+                  </div>}
+                </div>
+              </div>;
+            }
             if (field.kind === 'date') {
               const [from, to] = draft[field.key] ?? ['', ''];
               return <div className="rv-date-filter" data-date-field={field.key} key={field.key}><OvertimeDateRange label={field.label} from={from} to={to} onChange={(start, end) => setDraft(current => ({ ...current, [field.key]: [start, end] }))} /></div>;
@@ -265,7 +293,7 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
         </div>
         <div className="rv-filter-actions">
           <button className="rv-button rv-primary"><Search size={14} />查询</button>
-          <button type="button" className="rv-button" onClick={() => { setDraft(initialFilters); apply(initialFilters); }}><RotateCcw size={13} />重置</button>
+          <button type="button" className="rv-button" onClick={() => { setDraft(initialFilters); setDraftPorts([]); setPortDropdownOpen(false); apply(initialFilters, []); }}><RotateCcw size={13} />重置</button>
           <button type="button" className="rv-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}{expanded ? '收起' : '展开'}</button>
         </div>
       </form>
@@ -309,7 +337,7 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
                 }} /></td>
                 <td className="rv-sticky-start rv-waybill"><ReceivableNumbers row={row} onOpen={() => setDrawerId(receivableRowKey(row))} /></td>
                 {visibleColumns.map((column) => {
-                  const value = column.key === 'receivable' ? '' : row[column.key];
+                  const value = column.key === 'trucking' ? (rules ? calculate(row,rules).amount ?? '--' : '查询失败，请重试') : column.key === 'receivable' ? '' : row[column.key];
                   return <td key={column.key} title={typeof value === 'string' ? value : undefined}>{column.render ? column.render(row) : value == null || value === '' ? '—' : String(value)}</td>;
                 })}
                 {fixedColumns.map((column, index) => <td className="rv-sticky-end" key={column.label} style={fixedStyles[index]}>{column.render ? column.render(row) : <button type="button" className="rv-link" aria-label={`查看 ${row.waybillNo}`} onClick={() => setDrawerId(receivableRowKey(row))}>查看</button>}</td>)}

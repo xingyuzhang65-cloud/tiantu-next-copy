@@ -1,3 +1,4 @@
+import {amountTitle} from './trucking';
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ReceivableDialog } from './ReceivableDetailsDrawer';
@@ -6,6 +7,7 @@ import { billAmounts, billExpenseCandidates, billFees, billStatuses, listReceiva
 import { demoReviewer, feeValue, loadReceivables, type ReceivableRow } from './receivableDetailsData';
 import { ChargeType, ReceivableNumbers } from './ReceivableIdentifiers';
 import { instructionSearchPlaceholder, receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
+import { departurePortText } from './departurePorts';
 
 function billStatus(bill: DraftBill): BillStatus {
   return bill.status ?? '未审核';
@@ -145,13 +147,13 @@ function BillsDrawer({ bill, candidates, close, onEdit }: {
     {expanded && <div className="rf-fee-scroll rf-bill-breakdown">
       <table>
         <thead><tr><th scope="col"><input type="checkbox" aria-label="选择全部显示费用" checked={all} disabled={!mutable || !fees.length} onChange={() => setSelected(all ? [] : fees.map(fee => fee.id))} /></th>
-          {['拣货时间', '运单号', '费用类型', '服务', '费用名称', '单位', '单价(原币)', '原币应收金额', '币种', '汇率', '费用备注', '费用内部备注', '添加时间', '人民币应收金额', '核销状态'].map(name => <th key={name} scope="col">{name}</th>)}
+          {['拣货时间', '运单号', '费用类型', '服务', '拣货站', '起运港', amountTitle, '费用名称', '单位', '单价(原币)', '原币应收金额', '币种', '汇率', '费用备注', '费用内部备注', '添加时间', '人民币应收金额', '核销状态'].map(name => <th key={name} scope="col">{name}</th>)}
         </tr></thead>
         <tbody>{fees.map(fee => <tr key={fee.id}><td><input type="checkbox" aria-label={`选择 ${fee.waybillNo} ${fee.name}`} disabled={!mutable} checked={selected.includes(fee.id)} onChange={event => setSelected(event.target.checked ? [...selected, fee.id] : selected.filter(id => id !== fee.id))} /></td>
-          {[fee.pickedAt, <ReceivableNumbers row={fee} />, <ChargeType value={receivableChargeType(fee)} />, fee.service, fee.name, fee.unit, fee.unitPrice, fee.amount.toFixed(2), fee.currency, fee.rate, fee.note, fee.internalNote, fee.addedAt, feeValue(fee).toFixed(2)].map((value, index) => <td key={index}>{value === '' ? '—' : value}</td>)}
+          {[fee.pickedAt, <ReceivableNumbers row={fee} />, <ChargeType value={receivableChargeType(fee)} />, fee.service, departurePortText(fee.station), departurePortText(fee.departurePort), fee.truckingAmount ?? '--', fee.name, fee.unit, fee.unitPrice, fee.amount.toFixed(2), fee.currency, fee.rate, fee.note, fee.internalNote, fee.addedAt, feeValue(fee).toFixed(2)].map((value, index) => <td key={index}>{value === '' ? '—' : value}</td>)}
           <td><StatusTag status={feeStatus} /></td>
         </tr>)}
-          {!fees.length && <tr><td colSpan={16} className="rv-empty">暂无符合条件的费用</td></tr>}
+          {!fees.length && <tr><td colSpan={19} className="rv-empty">暂无符合条件的费用</td></tr>}
         </tbody>
       </table>
     </div>}
@@ -243,9 +245,9 @@ export default function ReceivableBillsPage({ addToast }: { addToast: (text: str
   function exportBills(byFee: boolean) {
     setMenu(null);
     if (byFee) {
-      const values = targetRows.flatMap((bill: BillRow) => bill.listFees.map(fee => [bill.id, ...receivableIdentifiers(fee), receivableChargeType(fee), fee.name, fee.currency, fee.amount, fee.rate, feeValue(fee)]));
+      const values = targetRows.flatMap((bill: BillRow) => bill.listFees.map(fee => [bill.id, ...receivableIdentifiers(fee), receivableChargeType(fee), fee.station || '', fee.departurePort || '', fee.truckingAmount ?? '', fee.name, fee.currency, fee.amount, fee.rate, feeValue(fee)]));
       if (!values.length) { addToast('当前没有可导出的费用', 'warning'); return; }
-      downloadFinanceWorkbook('对账单费用明细', ['对账单号', '指令单号', '运单号', '客户单号', '费用类型', '费用名称', '币种', '原币应收金额', '汇率', '人民币应收金额'], values);
+      downloadFinanceWorkbook('对账单费用明细', ['对账单号', '指令单号', '运单号', '客户单号', '费用类型', '拣货站', '起运港', amountTitle, '费用名称', '币种', '原币应收金额', '汇率', '人民币应收金额'], values);
       return;
     }
     downloadFinanceWorkbook('应收对账单', ['对账单号', '指令单号', '运单号', '客户单号', '费用类型', '核销状态', '经营单位', '客户名称', '币种', '原币应收金额', '人民币应收金额', '已核销金额', '未核销金额', '创建时间'], targetRows.flatMap((bill: BillRow) => {

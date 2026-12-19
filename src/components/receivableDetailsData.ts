@@ -40,6 +40,7 @@ export interface ReceivableRow extends ReceivableIdentifiers {
   financeRep: string;
   country: string;
   station: string;
+  departurePort: string;
   city: string;
   zip: string;
   warehouse: string;
@@ -72,6 +73,7 @@ export interface ReceivableRow extends ReceivableIdentifiers {
 export type FeeSection = 'fees' | 'additions';
 export const demoReviewer = '演示财务';
 
+
 export function localDateTime(date = new Date()) {
   const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return offsetDate.toISOString().slice(0, 19).replace('T', ' ');
@@ -96,6 +98,7 @@ function mockFee(id: string, name: string, unit: string, unitPrice: number, amou
 }
 
 const services = ['洛杉矶CLX13日达-卡派BS', '芝加哥海铁32日达-卡派', '特快线小包', '洛杉矶22日达-卡派BS'];
+const departurePortCycle = ['青岛港', '上海港', '盐田港', '宁波港'];
 const sampleWeights = [
   { pieces: 2, actual: 28.01, dimensional: 46.99, billed: 47, volume: 0.283, price: 9.8 },
   { pieces: 2, actual: 36.7, dimensional: 48.96, billed: 49, volume: 0.295, price: 8 },
@@ -121,12 +124,14 @@ const currentSampleReceivables: ReceivableRow[] = Array.from({ length: 146 }, (_
     mockRowKey, waybillNo, references: [`DEMO-FBA-${serial}`], groupNo: waybillNo,
     instructionNo: index % 4 === 1 ? mockInstructionNumber(brand, date, index + 101) : '', customer: ['示例客户 A', '示例客户 B', '示例客户 C', '示例客户 D'][index % 4],
     customerType: index % 3 ? '直客' : '同行', customerLevel: index % 4 === 3 ? 'VIP' : '基础价格', service: services[index % 4],
-    businessUnit: index % 4 === 1 ? '厦门天图' : '深圳天图', billOfLadingNo: index % 3 ? '' : `DEMO-BL-${serial}`,
+    businessUnit: index % 4 === 1 ? '厦门天图' : '深圳天图', billOfLadingNo: index % 9 === 8 ? '' : `DEMO-BL-${serial}`,
     containerNo: index % 3 ? '' : `DEMO-CN-${serial}`, confirmed: index < 105 ? '否' : '是',
     status: index < 105 ? '已收货' : receivableStatuses[1 + index % 4], settlement: index % 8 === 6 ? '现结' : '月结30天',
     flag: ['需要补充资料', '合并报关', '', '已审核资料', ''][index % 5], salesRep: ['演示销售 A', '公司', '公司', '演示销售 B'][index % 4],
     followUpRep: index % 2 ? '演示跟单 B' : '演示跟单 A', financeRep: demoReviewer, country: '美国',
-    station: ['中山仓', '福州仓', '平湖仓', '中山仓'][index % 4], city: ['洛杉矶', '印第安纳波利斯', 'El Segundo', '萨克拉门托'][index % 4],
+    station: index % 10 === 9 ? '' : ['中山仓', '福州仓', '平湖仓', '中山仓'][index % 4],
+    departurePort: index % 9 === 8 ? '' : departurePortCycle[index % 4],
+    city: ['洛杉矶', '印第安纳波利斯', 'El Segundo', '萨克拉门托'][index % 4],
     zip: ['90001', '46143', '90245', '95837'][index % 4], warehouse: ['ONT8', 'IND9', '私人地址', 'SMF6'][index % 4],
     customs: index % 5 === 1 ? '报关退税' : '托管报关', tax: '包税', goods: index % 5 === 2 ? '普货,纺织品' : '普货',
     vatNo: '', locked: index % 7 === 1 ? '是' : '否', pieces: weight.pieces, actualWeight: weight.actual,
@@ -152,7 +157,7 @@ const historicalReceivables = historicalAmounts.map((amount, index): ReceivableR
   const internalSettlement = ['半月结', '半月结', '月结15天', '现结', '月结30天'][index % 5];
   const fee = mockFee(`${mockRowKey}-fee`, amount < 0 ? '应收调整' : '基础运费', '票', Math.abs(amount), amount, `${date} 16:42:00`, `${date} 18:30:00`);
   return {
-    ...source, mockRowKey, waybillNo, groupNo: waybillNo, references: [], instructionNo: '', billOfLadingNo: '', containerNo: '',
+    ...source, mockRowKey, waybillNo, groupNo: waybillNo, references: [], instructionNo: '', billOfLadingNo: '', containerNo: '', departurePort: '',
     country, city: '', zip: '', warehouse: '', service: country === '英国' ? '英国海派-NBS' : country === '加拿大' ? '加拿大海外仓中转-OUT' : source.service,
     businessUnit: index === 0 ? '义乌天图' : source.businessUnit, orderedAt: `${date} 10:26:00`, pickedAt: fee.chargeTime,
     settlement: internalSettlement, internalSettlement, confirmed: '是', status: '已确认',
@@ -203,6 +208,16 @@ function splitSampleRows(waybillNo: string, instructions: string[], config: Spli
 const exampleFinance: SplitFinanceConfig = { customer: '演示中转客户', headSettlement: '月结30天', headFinanceRep: '天贵（郑嘉慧）', ...defaultTailFinance };
 const previousPushNumbers: MockNumbers = { waybillNo: 'DEMO-TR-PUSH-01', instructions: ['DEMO-INS-PUSH-01', 'DEMO-INS-PUSH-02', 'DEMO-INS-PUSH-03'] };
 export const splitBillExampleWaybill = mockWaybillNumber('USSZ', '2026-12-03', 41);
+// Local acceptance examples, independent of previously saved drafts.
+export const truckingExamples:ReceivableRow[] = [100,200,235.6].map((billedWeight,i)=>{
+ const id=['truck-a','truck-b','truck-c'][i];
+ const pickedAt='2026-12-08 17:00:00';
+ const fee=(suffix:string,name:string,amount:number)=>mockFee(id+'-'+suffix,name,'票',amount,amount,pickedAt,'2026-12-08 17:30:00');
+ return {...currentSampleReceivables[2], mockRowKey:id,waybillNo:'TT-TRUCK-00'+(i+1),groupNo:'TT-TRUCK-00'+(i+1),
+ customer:'演示客户 · 拖车费',references:[],station:'厦门仓',departurePort:'盐田港',billOfLadingNo:'BL-TRUCK-01',
+ billedWeight,pickedAt,fees:i===0?[fee('base','基础运费',1200),fee('customs','报关费',150),fee('delta','小货件差价',-30)]:
+ i===1?[fee('base','基础运费',2400),fee('extra','其他附加费',100)]:[fee('base','基础运费',2827.2)],issues:[],additions:[]};
+});
 export const sampleReceivables = [
   ...splitSampleRows('USSZ202611300003', ['TT-20261202-0003', 'TT-20261202-0002'], exampleFinance, true),
   ...splitSampleRows('USSZAS2611230006', ['AS-20261126-0005', 'AS-20261126-0004', 'AS-20261126-0003', 'AS-20261126-0002'], exampleFinance, true),
@@ -222,11 +237,12 @@ export function loadSplitPushRows(): ReceivableRow[] {
   const rows: unknown = JSON.parse(localStorage.getItem(splitPushKey) || '[]');
   if (!Array.isArray(rows)) throw new Error('无法读取拆分演示记录');
   return (rows as ReceivableRow[]).map(row => {
-    if (row.waybillNo !== previousPushNumbers.waybillNo) return row;
-    const instructionIndex = previousPushNumbers.instructions.indexOf(row.instructionNo);
+    const normalized: ReceivableRow = { ...row, departurePort: row.departurePort ?? currentSampleReceivables[2].departurePort };
+    if (normalized.waybillNo !== previousPushNumbers.waybillNo) return normalized;
+    const instructionIndex = previousPushNumbers.instructions.indexOf(normalized.instructionNo);
     return {
-      ...row, mockRowKey: receivableRowKey(row), waybillNo: splitDemoWaybill, groupNo: splitDemoWaybill, customerOrderNo: `CUS-${splitDemoWaybill}`,
-      instructionNo: splitDemoInstructions[instructionIndex] ?? row.instructionNo,
+      ...normalized, mockRowKey: receivableRowKey(normalized), waybillNo: splitDemoWaybill, groupNo: splitDemoWaybill, customerOrderNo: `CUS-${splitDemoWaybill}`,
+      instructionNo: splitDemoInstructions[instructionIndex] ?? normalized.instructionNo,
     };
   });
 }
@@ -244,15 +260,31 @@ export async function pushSplitReceivable(instructionNo: string, config: SplitFi
   return navigator.locks ? navigator.locks.request(splitPushKey, push) : push();
 }
 
+// Tail instruction fees reuse the linked head waybill's station & departure port.
+// Missing head waybills are never backfilled from other waybills.
+function linkedHeadWaybillFields(rows: ReceivableRow[]) {
+  const heads = new Map<string, ReceivableRow>();
+  for (const row of rows) {
+    if (row.chargeType === '头程') heads.set(row.groupNo || row.waybillNo, row);
+  }
+  return rows.map(row => {
+    if (row.chargeType !== '尾程') return row;
+    const head = heads.get(row.groupNo || row.waybillNo);
+    const station = head?.station ?? '';
+    const departurePort = head?.departurePort ?? '';
+    return row.station === station && row.departurePort === departurePort ? row : { ...row, station, departurePort };
+  });
+}
+
 export function loadReceivables(): ReceivableRow[] {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || '{}') as Record<string, FeeChanges> | null;
-    return [...loadSplitPushRows(), ...sampleReceivables].map((row) => {
+    return linkedHeadWaybillFields([...truckingExamples, ...loadSplitPushRows(), ...sampleReceivables].map(row => {
       const changes = saved?.[receivableRowKey(row)];
       return changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
-    });
+    }));
   } catch {
-    return sampleReceivables;
+    return linkedHeadWaybillFields([...truckingExamples,...sampleReceivables]);
   }
 }
 

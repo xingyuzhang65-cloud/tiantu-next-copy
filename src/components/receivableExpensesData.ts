@@ -1,4 +1,5 @@
-import { demoReviewer, feeValue, loadReceivables, localDateTime, sampleReceivables, saveReceivableChanges, splitBillExampleWaybill, type ReceivableFee, type ReceivableRow } from './receivableDetailsData';
+import {seed,calculate,historyRules,type Cost} from './trucking';
+import { truckingExamples, demoReviewer, feeValue, loadReceivables, localDateTime, sampleReceivables, saveReceivableChanges, splitBillExampleWaybill, type ReceivableFee, type ReceivableRow } from './receivableDetailsData';
 
 import { receivableChargeType, receivableRowKey, type ReceivableIdentifiers } from './receivableSplitFields';
 
@@ -37,14 +38,18 @@ export const billStatuses = ['未审核', '待核销', '已核销'] as const;
 export type BillStatus = typeof billStatuses[number];
 
 export interface BillFee extends ReceivableFee, ReceivableIdentifiers {
+  truckingAmount?:string|null;
   waybillNo: string;
   groupNo: string;
   references: string[];
   pickedAt: string;
   service: string;
+  station: string;
+  departurePort: string;
 }
 
 export interface DraftBill {
+  trucking?: Record<string,Cost>;
   id: string;
   createdAt: string;
   customer: string;
@@ -64,7 +69,7 @@ export function loadDraftBills(): DraftBill[] {
   if (!Array.isArray(value) || value.some(bill => !Array.isArray(bill?.lines) || bill.lines.some(line => !Array.isArray(line?.feeIds)))) {
     throw new Error('本地账单草稿数据无法读取');
   }
-  return stored ? [...value, ...demoBills.filter(bill => bill.id.startsWith('DEMO-SPLIT-AR-') && !value.some(item => item.id === bill.id))] : value;
+  return stored ? [...value, ...demoBills.filter(bill => (bill.id.startsWith('DEMO-SPLIT-AR-')||bill.id==='DEMO-AR-TRUCK-01') && !value.some(item => item.id === bill.id))] : value;
 }
 
 export function listReceivableExpenses(rows: ReceivableRow[], drafts: DraftBill[]): ReceivableExpense[] {
@@ -122,10 +127,29 @@ export function billFees(bill: DraftBill, rows: ReceivableRow[]): BillFee[] {
     const row = byWaybill.get(line.rowKey ?? line.waybillNo);
     if (!row) return [];
     return [...row.fees, ...row.additions].filter(fee => line.feeIds.includes(fee.id)).map(fee => ({
-      ...fee, mockRowKey: row.mockRowKey, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
+      ...fee, truckingAmount:bill.trucking?.[fee.id]?.amount, mockRowKey: row.mockRowKey, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
+      station: row.station || '', departurePort: row.departurePort || '',
       chargeType: row.chargeType, instructionNo: row.instructionNo, customerOrderNo: row.customerOrderNo,
     }));
   });
+}
+
+
+export function freezeCosts(bill:DraftBill,rows:ReceivableRow[],prior:Record<string,Cost>={},rules=historyRules()){
+  const fees=billFees(bill,rows).sort((a,b)=>a.id.localeCompare(b.id));
+  if (fees.length!==bill.lines.reduce((n,l)=>n+l.feeIds.length,0)) throw Error('账单费用已变化，请刷新后重试');
+
+  const costs:Record<string,Cost>={...prior};
+  const base=(fee:BillFee)=>receivableChargeType(fee)==='头程'&&['基础运费','头程基础运费'].includes(fee.name);
+  const used=new Set(fees.filter(f=>base(f)&&prior[f.id]&&prior[f.id].weight!==undefined).map(f=>f.waybillNo));
+  for(const fee of fees){
+    if(costs[fee.id])continue;
+    if(!base(fee)||used.has(fee.waybillNo)){ costs[fee.id]={amount:'0.00'};continue }
+    const row=rows.find(r=>receivableRowKey(r)===receivableRowKey(fee))!;
+    costs[fee.id]={weight:String(row.billedWeight),...calculate(row,rules)};
+    used.add(fee.waybillNo);
+  }
+  return costs;
 }
 
 export function billExpenseCandidates(bill: DraftBill, fees: BillFee[], expenses: ReceivableExpense[]) {
@@ -149,6 +173,10 @@ const demoBills: DraftBill[] = [historicalExpenses[0], ...historicalExpenses.sli
   ...groupExpensesForBilling([expense])[0], id: `${expense.chargeType ? 'DEMO-SPLIT-AR' : 'DEMO-AR'}-20261208-${String(index + 1).padStart(3, '0')}`,
   createdAt: '2026-12-08 18:43:17', status: expense.chargeType || index < 4 ? '未审核' : index < 6 ? '待核销' : '已核销',
 }));
+
+const exampleBill:DraftBill={...groupExpensesForBilling(listReceivableExpenses(truckingExamples.slice(0,2),[]))[0],
+ id:'DEMO-AR-TRUCK-01',createdAt:'2026-12-08 19:00:00',status:'未审核'};
+demoBills.unshift({...exampleBill,trucking:freezeCosts(exampleBill,truckingExamples,{},seed)});
 
 export function updateReceivableBills(action: 'approve' | 'cancel' | 'remove' | 'add', ids: string[], expected: DraftBill[], selectedIds: string[] = []) {
   const bills = loadDraftBills();
@@ -179,7 +207,8 @@ export function updateReceivableBills(action: 'approve' | 'cancel' | 'remove' | 
         const existing = lines.get(key);
         lines.set(key, existing ? { ...line, feeIds: [...existing.feeIds, ...line.feeIds], amountCents: existing.amountCents + line.amountCents } : line);
       }
-      return { ...bill, lines: [...lines.values()], log: [...(bill.log ?? []), { time, text: '添加费用' }] };
+      const expanded={...bill,lines:[...lines.values()]};
+      return { ...expanded, trucking:bill.trucking?freezeCosts(expanded,rows,bill.trucking):undefined, log: [...(bill.log ?? []), { time, text: '添加费用' }] };
     }
     const amounts = new Map(billFees(bill, rows).map(fee => [fee.id, Math.round(fee.amount * 100)]));
     const lines = bill.lines.map(line => {
@@ -206,7 +235,7 @@ export function applyReceivableExpenseAction(action: 'bill' | 'review', selectio
     const created = groupExpensesForBilling(selection).map(group => ({
       ...group, id: `DEMO-AR-${createdAt.slice(0, 10).replaceAll('-', '')}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, createdAt,
       status: '未审核' as const,
-    }));
+    })).map(bill=>({...bill,trucking:freezeCosts(bill,rows)}));
     localStorage.setItem(draftsKey, JSON.stringify([...drafts, ...created]));
     return { expenses: listReceivableExpenses(rows, [...drafts, ...created]), created };
   }

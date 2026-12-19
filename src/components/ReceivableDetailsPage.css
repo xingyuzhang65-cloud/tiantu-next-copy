@@ -36,6 +36,15 @@
 .rv-keyword { display: grid; grid-template-columns: minmax(74px, 23%) minmax(0, 1fr); }
 .rv-keyword select { border-radius: 3px 0 0 3px; background: #f4f7fb; font-weight: 600; }
 .rv-keyword input { border-left: 0; border-radius: 0 3px 3px 0; }
+.rv-multi { position: relative; min-width: 0; }
+.rv-multi-toggle { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 30px; padding: 0 8px; border: 1px solid #d6deea; border-radius: 3px; background: #fff; color: var(--rv-ink); font: inherit; text-align: left; }
+.rv-multi-toggle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-multi-toggle svg { flex: none; color: #8291a6; }
+.rv-multi-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 100%; max-height: 220px; overflow: auto; padding: 5px; border: 1px solid var(--rv-line); border-radius: 4px; background: #fff; box-shadow: 0 6px 18px #17355826; }
+.rv-multi-menu label { display: flex; align-items: center; gap: 6px; padding: 5px 8px; white-space: nowrap; cursor: pointer; }
+.rv-multi-menu label:hover { background: #edf4fd; }
+.rv-multi-menu input { width: 14px; height: 14px; padding: 0; border: 0; accent-color: var(--rv-blue); }
+.rv-multi-all { margin-bottom: 3px; border-bottom: 1px solid var(--rv-line); font-weight: 600; }
 .rv-date-filter > div > span { width: auto; flex: none; font-weight: 600; }
 .rv-date-filter > div { gap: 8px; }
 .rv-date-filter > div > button { height: 30px; gap: 5px; padding: 0 6px; border-color: #d6deea; border-radius: 3px; }

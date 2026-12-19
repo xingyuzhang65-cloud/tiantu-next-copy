@@ -15,9 +15,10 @@ interface SidebarProps {
 const receivableViews = ['应收明细', '应收费用', '应收对账单'];
 
 export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProps) {
-  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : currentSubView === '快递账号' ? '配置' : '单据');
+  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : ['快递账号', '拖车费单价配置'].includes(currentSubView) ? '配置' : '单据');
   const [receivablesExpanded, setReceivablesExpanded] = useState(true);
   const [waybillConfigExpanded, setWaybillConfigExpanded] = useState(true);
+  const [financeExpanded, setFinanceExpanded] = useState(true);
   const [warningExpanded, setWarningExpanded] = useState(true);
   const [timelinessExpanded, setTimelinessExpanded] = useState(true);
   const [waybillExpanded, setWaybillExpanded] = useState(true);
@@ -32,7 +33,7 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
       setActiveRail('财务');
       setReceivablesExpanded(true);
     }
-    if (currentSubView === '快递账号') setActiveRail('配置');
+    if (['快递账号', '拖车费单价配置'].includes(currentSubView)) setActiveRail('配置');
     if (currentSubView === '客户') setActiveRail('管理');
     if (currentSubView === '运单') setActiveRail('单据');
   }, [currentSubView]);
@@ -539,6 +540,17 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
 
           {activeRail === '配置' && (
             <div className="space-y-1">
+              <>
+                <button type="button" aria-expanded={financeExpanded} onClick={() => setFinanceExpanded(!financeExpanded)} className="flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50">
+                  <span className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-blue-600" />财务配置</span>
+                  {financeExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                </button>
+                {financeExpanded && <div className="ml-4 border-l border-slate-200 pl-2">
+                  <button id="submenu-item-拖车费单价配置" type="button" onClick={() => onSubViewChange('拖车费单价配置')}
+                    aria-current={currentSubView === '拖车费单价配置' ? 'page' : undefined}
+                    className="flex w-full rounded px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-200/50 aria-[current=page]:bg-blue-50 aria-[current=page]:font-semibold aria-[current=page]:text-blue-600">拖车费单价配置</button>
+                </div>}
+              </>
               <button type="button" aria-expanded={waybillConfigExpanded} onClick={() => setWaybillConfigExpanded(!waybillConfigExpanded)} className="flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50">
                 <span className="flex items-center gap-2"><FileText className="h-4 w-4 text-blue-600" />运单配置</span>
                 {waybillConfigExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
