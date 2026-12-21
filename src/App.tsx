@@ -1,3 +1,4 @@
+import FreightStationsPage from './components/FreightStationsPage';
 import TruckingPage from './components/TruckingPage';
 import React, { useState, useRef, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
@@ -49,6 +50,7 @@ const workspaceHashByTab: Record<string, string> = {
   应收明细: '#receivable-details',
   应收费用: '#receivable-expenses',
   应收对账单: '#receivable-bills',
+  货站: '#freight-stations',
   拖车费单价配置: '#trucking-rules',
 };
 const initialWorkspaceTab = Object.keys(workspaceHashByTab).find(tab => workspaceHashByTab[tab] === location.hash) || '运单';
@@ -725,6 +727,8 @@ export default function App() {
           <ReceivableExpensesPage addToast={addToast} openBills={() => navigateToView('应收对账单')} />
         ) : currentTab === '应收对账单' ? (
           <ReceivableBillsPage addToast={addToast} />
+        ) : currentTab === '货站' ? (
+          <FreightStationsPage addToast={addToast} />
         ) : currentTab === '拖车费单价配置' ? (
           <TruckingPage addToast={addToast} />
         ) : currentTab === '仓库出货' ? (

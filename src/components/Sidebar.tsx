@@ -15,9 +15,10 @@ interface SidebarProps {
 const receivableViews = ['应收明细', '应收费用', '应收对账单'];
 
 export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProps) {
-  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : ['快递账号', '拖车费单价配置'].includes(currentSubView) ? '配置' : '单据');
+  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : ['货站', '快递账号', '拖车费单价配置'].includes(currentSubView) ? '配置' : '单据');
   const [receivablesExpanded, setReceivablesExpanded] = useState(true);
   const [waybillConfigExpanded, setWaybillConfigExpanded] = useState(true);
+  const [baseOpen,setBaseOpen]=useState(true);
   const [financeExpanded, setFinanceExpanded] = useState(true);
   const [warningExpanded, setWarningExpanded] = useState(true);
   const [timelinessExpanded, setTimelinessExpanded] = useState(true);
@@ -33,7 +34,8 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
       setActiveRail('财务');
       setReceivablesExpanded(true);
     }
-    if (['快递账号', '拖车费单价配置'].includes(currentSubView)) setActiveRail('配置');
+    if (['货站', '快递账号', '拖车费单价配置'].includes(currentSubView)) setActiveRail('配置');
+    if(currentSubView==='货站')setBaseOpen(true);
     if (currentSubView === '客户') setActiveRail('管理');
     if (currentSubView === '运单') setActiveRail('单据');
   }, [currentSubView]);
@@ -540,6 +542,14 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
 
           {activeRail === '配置' && (
             <div className="space-y-1">
+              <button type="button" aria-expanded={baseOpen} onClick={()=>setBaseOpen(!baseOpen)} className="flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50">
+                <span className="flex items-center gap-2"><Layers className="h-4 w-4 text-blue-600"/>基础配置</span>
+                {baseOpen?<ChevronDown size={12}/>:<ChevronRight size={12}/>}
+              </button>
+              {baseOpen&&<div className="ml-4 border-l border-slate-200 pl-2">
+                <button type="button" id="submenu-item-货站" onClick={()=>onSubViewChange('货站')} aria-current={currentSubView==='货站'?'page':undefined}
+                  className="flex w-full rounded px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-200/50 aria-[current=page]:bg-blue-50 aria-[current=page]:font-semibold aria-[current=page]:text-blue-600">货站</button>
+              </div>}
               <>
                 <button type="button" aria-expanded={financeExpanded} onClick={() => setFinanceExpanded(!financeExpanded)} className="flex w-full items-center justify-between rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/50">
                   <span className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-blue-600" />财务配置</span>

@@ -3,12 +3,12 @@ import { receivableChargeType } from './receivableSplitFields';
 import { DEPARTURE_PORTS } from './departurePorts';
 import matrix from './truckingMatrix.json';
 
-export const regions = ['华南','厦门','华东'];
+import {regions,stations,stationMap,initialStations} from './freightStations';
+export {regions};
+const initialMap=stationMap(initialStations);
 export const ports = [...new Set([...DEPARTURE_PORTS.map(p=>p.replace(/港$/,'')), ...matrix.ports])];
-export const warehouses = matrix.groups.flatMap(group=>group.names).filter(w=>w!=='潍坊仓仓');
-export function warehousesFor(region:string) {
- return matrix.groups.filter(group=>group.region===region)
-   .flatMap(group=>group.names).filter(name=>warehouses.includes(name));
+export function warehousesFor(region:string,list=stations()){
+ return list.filter(s=>!region||s.region===region).map(s=>s.name);
 }
 export const amountTitle = '拖车费金额（CNY）';
 export const priceTitle = '拖车费单价（CNY/KG）';
@@ -18,13 +18,18 @@ export const storage = 'tiantu-trucking-v13';
 export type Input = {region:string; warehouse:string; port:string; price:string; line?:number};
 export type Rule = Input & {id:string; time:number; actor:string; action:string};
 const key = (warehouse:string,port:string)=>warehouse+'::'+port;
-export const seed:Rule[] = matrix.groups.flatMap(({region,names,prices})=>names.filter(w=>warehouses.includes(w)).flatMap(warehouse=>
- matrix.ports.flatMap((port,i)=>prices[i]==='—'?[]:[{region,warehouse,port,price:prices[i],id:key(warehouse,port),time:launch,actor:'系统初始化',action:'初始化'}])));
+export const seed:Rule[] = matrix.groups.flatMap(({region,names,prices})=>names.filter(w=>w!=='潍坊仓仓'&&initialMap.has(w)).flatMap(warehouse=>
+ matrix.ports.flatMap((port,i)=>prices[i]==='—'?[]:[{region:initialMap.get(warehouse)!.region,warehouse:initialMap.get(warehouse)!.name,port,price:prices[i],id:key(warehouse,port),time:launch,actor:'系统初始化',action:'初始化'}])));
 export function historyRules():Rule[]{
  const stored=localStorage.getItem(storage);
- return [...seed,...(stored===null?[]:JSON.parse(stored))];
+ const index=stationMap(stations());
+ return [...seed,...(stored===null?[]:JSON.parse(stored))].map((r:Rule)=>{
+   const s=index.get(r.warehouse);
+   return s?{...r,warehouse:s.name,region:s.region}:r;
+ });
 }
 export function commit(inputs:Input[],edit?:Rule){
+ const list=stations(),warehouses=warehousesFor("",list);
  const rules=historyRules();
  const current=new Map(rules.map(r=>[r.id,r]));
  if(edit && current.get(edit.id)?.time!==edit.time) throw Error('配置已被其他用户修改，请刷新后重试');
@@ -42,7 +47,7 @@ export function commit(inputs:Input[],edit?:Rule){
  const id=edit && input===retained ? edit.id : current.has(route) ? route+'@'+time : route;
  const error=(msg:string)=>errors.push((line?'第 '+line+' 行 · ':'')+msg);
  const missing=[!regions.includes(region)&&'区域',!warehouses.includes(warehouse)&&'拣货仓库',!matrix.ports.includes(port)&&'起运港'].filter(Boolean);
- if(regions.includes(region)&&warehouses.includes(warehouse)&&!warehousesFor(region).includes(warehouse)){
+ if(regions.includes(region)&&warehouses.includes(warehouse)&&!warehousesFor(region,list).includes(warehouse)){
    error('拣货仓库：'+warehouse+'不属于'+region+'区域，请重新选择');
  }
  if(missing.length) error(missing.join('、')+'：请填写有效的区域、拣货仓库、起运港及拖车费单价');
@@ -63,7 +68,7 @@ export function calculate(row:ReceivableRow, rules:Rule[]):Cost{
  const created=Date.parse((row.orderedAt||'').replace(' ','T')+'+08:00');
  const weight=String(row.billedWeight);
  if(receivableChargeType(row)==='尾程'||!row.billOfLadingNo?.trim()||!row.station||!row.departurePort||!(created>=launch)||!/^\d+(\.\d+)?$/.test(weight))return {amount:null};
- const route=key(row.station,row.departurePort.replace(/港$/,''));
+ const route=key(stationMap(stations()).get(row.station)?.name||row.station,row.departurePort.replace(/港$/,''));
  const visited=new Set<string>();
  for(let i=rules.length-1;i>=0;i--){
  const r=rules[i];

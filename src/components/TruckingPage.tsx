@@ -1,21 +1,27 @@
+import {stationKey} from './freightStations';
+import {fillTemplate} from './truckingTemplate';
 import {useState,useMemo,useEffect,useRef} from 'react';
 import {Plus,Download,Upload,FileDown,ChevronDown} from 'lucide-react';
 import {FinanceFilters,FinanceList,downloadFinanceWorkbook,type FilterValues,type FinanceColumn} from './ReceivableList';
 import {ReceivableDialog} from './ReceivableDetailsDrawer';
-import {commit,historyRules,headers,regions,warehouses,warehousesFor,ports,storage,priceTitle,type Rule,type Input} from './trucking';
+import {commit,historyRules,headers,regions,warehousesFor,ports,storage,priceTitle,type Rule,type Input} from './trucking';
 
 const date=(t:number)=>new Date(t).toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'});
-const fields=[{key:'region',label:'区域',options:regions},{key:'warehouse',label:'拣货仓库',options:warehouses,optionsFor:(draft:FilterValues)=>draft.region?warehousesFor(String(draft.region)):warehouses},{key:'port',label:'起运港',options:ports}];
+
 const empty={region:'',warehouse:'',port:'',price:''};
 const invalid='文件格式错误，请使用标准 Excel 模板';
-async function read(file:File):Promise<Input[]>{
- if(!file||!file.name.toLowerCase().endsWith('.xlsx'))throw Error('请选择标准模板填写的 .xlsx 文件');
+async function workbook(){
  if(!(window as any).ExcelJS)await new Promise<void>((resolve,reject)=>{
  const script=document.createElement('script');
  script.src='/tiantu-next-copy/'+'exceljs.min.js';
  script.onload=()=>resolve();script.onerror=()=>reject(Error('导入组件加载失败，请重试'));document.head.append(script);
  });
  const book=new (window as any).ExcelJS.Workbook();
+ return book;
+}
+async function read(file:File):Promise<Input[]>{
+ if(!file||!file.name.toLowerCase().endsWith('.xlsx'))throw Error('请选择标准模板填写的 .xlsx 文件');
+ const book=await workbook();
  try{await book.xlsx.load(await file.arrayBuffer())}catch{
    throw Error('未读取到配置，请用 Excel 或 WPS 填写标准模板并保存为 .xlsx 后重试');
  }
@@ -83,6 +89,8 @@ function WarehousePicker({region,chosen,onChange}:{
 }
 
 export default function TruckingPage({addToast}:{addToast:(msg:string,type:'success'|'warning')=>void}){
+ const warehouses=warehousesFor('');
+ const fields=[{key:'region',label:'区域',options:regions},{key:'warehouse',label:'拣货仓库',options:warehouses,optionsFor:(draft:FilterValues)=>draft.region?warehousesFor(String(draft.region)):warehouses},{key:'port',label:'起运港',options:ports}];
  const [rules,setRules]=useState<Rule[]>([]);
  const [filters,setFilters]=useState<FilterValues>({});
  const [selected,select]=useState<string[]>([]);
@@ -97,7 +105,7 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
  function refresh(){
  try{setRules(historyRules());setFailed(false)}catch{setFailed(true)}
  }
- useEffect(()=>{refresh();const update=(e:StorageEvent)=>{if(e.key===storage||!e.key)refresh()};
+ useEffect(()=>{refresh();const update=(e:StorageEvent)=>{if(e.key===stationKey){show('');setFilters({});select([]);refresh()}else if(e.key===storage||!e.key)refresh()};
  window.addEventListener('storage',update);return ()=>window.removeEventListener('storage',update)},[]);
  const rows=useMemo(()=>Array.from(new Map<string,Rule>(rules.map(r=>[r.id,r])).values()).filter(r=>fields.every(({key})=>!filters[key]||filters[key]===r[key as keyof Rule])).sort((a,b)=>b.time-a.time),[rules,filters]);
  const first=new Map<string,Rule>([...rules].reverse().map(r=>[r.id,r]));
@@ -123,14 +131,18 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
  ];
  const logs=rules.filter(r=>r.id===target?.id);
  const text=(r:Rule)=>r.region+' · '+r.warehouse+' → '+r.port+' · '+r.price+' CNY/KG';
- const template=()=>{
-   const link=document.createElement('a');
-   link.href='/tiantu-next-copy/templates/trucking-dropdown.xlsx';
-   link.download='拖车费单价配置导入模板.xlsx';
-   link.click();
+ const template=async()=>{
+   try{
+     const data=await fillTemplate(await workbook(),regions,warehousesFor,ports,headers);
+     const link=document.createElement('a');
+     link.href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+     link.download='拖车费单价配置导入模板.xlsx';
+     link.click();
+     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+   }catch{addToast('模板生成失败，请重试','warning')}
  };
  if(failed)return <main className="rv-page"><div role="alert">配置查询失败，<button className="rv-link" onClick={refresh}>重新加载</button></div></main>;
- return <main className="rv-page rf-page" aria-label="拖车费单价配置">
+ return <main key={JSON.stringify(regions.map(r=>warehousesFor(r)))} className="rv-page rf-page" aria-label="拖车费单价配置">
  <FinanceFilters fields={fields} label="查询拖车费单价" onApply={f=>{refresh();setFilters(f);select([])}}/>
  <FinanceList label="拖车费单价配置列表" rows={rows} columns={columns} selected={selected} onSelect={select} defaultPageSize={50}
  actions={<>
