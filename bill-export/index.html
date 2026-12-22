@@ -19351,7 +19351,14 @@ body[data-spec="shown"] #app :is(.veil,.preview){right:38%}body[data-spec="shown
 body[data-spec="shown"] #app .task-notice{right:calc(38% + 20px);max-width:54%}
 #app .task-notice .close-notice{margin-left:12px;color:#52606d;font-size:17px;line-height:16px}
 </style>
-</head>
+<style>
+#app .type-menu{position:relative}#app .type-options{width:205px;max-height:270px;overflow:auto;z-index:24}
+#app .type-options .choice{border:0;cursor:pointer}#app .type-options .choice:hover{background:#e5f0fd}
+#app .confirm-heading{font-size:16px;font-weight:600;margin-top:21px}
+#app .confirm-copy{margin-top:8px;line-height:1.7;color:#52606d}
+#app .confirm-count{margin-top:16px;padding:12px 0;border-top:1px solid #eef0f3;border-bottom:1px solid #eef0f3}
+#app .confirm-count strong{color:#206bcc;font-variant-numeric:tabular-nums;font-size:19px}
+</style></head>
 <body class="bg-slate-100 text-slate-800 text-[13px]" data-module="天图提单导出" data-active-menu="bills" data-spec="shown">
 
 <!-- V2.0 导出只读交付版横幅：仅 data-lock=deliver（交付版）时显示 -->
@@ -19388,9 +19395,9 @@ body[data-spec="shown"] #app .task-notice{right:calc(38% + 20px);max-width:54%}
     
     <div id="specBody" class="flex-1 overflow-y-auto py-4 pr-5">
 
-<div class="menu-pane" data-menu="bills" data-label="提单管理"><div class="text-xs text-slate-500 mb-2">当前菜单　<b>提单管理</b></div><section class="mb-4"><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">一、页面概述</h3><div class="bg-white border border-slate-200 rounded-lg p-3 text-xs"><div class="sub"><div class="sub-k">菜单位置</div><div class="sub-v" data-edit>单据 → 提单 → 提单</div></div><div class="sub"><div class="sub-k">解决问题</div><div class="sub-v" data-edit>将导出范围与当前分页解耦，按已勾选、当前页或全部查询结果提交导出任务。</div></div><div class="sub"><div class="sub-k">权限说明</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>功能点 🔒</th><th>操作权限</th><th>数据权限</th><th>备注</th></tr></thead><tbody><tr><td class="lock">①提单查询</td><td data-edit></td><td data-edit></td><td data-edit></td></tr><tr><td class="lock">②选择范围并提交导出</td><td data-edit></td><td data-edit></td><td data-edit></td></tr></tbody></table></div></div></div></section><section><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">二、功能说明</h3><div class="fn item" data-k="①" onclick="flashAllNoScroll('①')"><div class="fn-t"><span class="num">①</span><span class="fn-name">提单查询</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>按状态标签、关键词、提单号及柜号查询。空条件忽略，其他条件取交集。分页和行勾选用于确定对应导出范围，换页、换状态、切换每页数量或重新查询时清除上一页勾选。</div></div><div class="sub"><div class="sub-k">状态流转</div><div class="sub-v" data-edit></div></div><div class="sub"><div class="sub-k">列表字段</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>元素 🔒</th><th>展示逻辑说明</th><th>备注</th></tr></thead><tbody><tr><td class="lock">行勾选</td><td data-edit>仅勾选当前页，可批量勾选本页全部行。</td><td data-edit></td></tr><tr><td class="lock">柜号</td><td data-edit>显示集装箱编号。</td><td data-edit></td></tr><tr><td class="lock">提单号 / 参考号</td><td data-edit>显示提单号及参考号。</td><td data-edit></td></tr><tr><td class="lock">类型</td><td data-edit>显示运输方式。</td><td data-edit></td></tr><tr><td class="lock">线路</td><td data-edit>显示业务线路。</td><td data-edit></td></tr><tr><td class="lock">经营单位</td><td data-edit>显示经营单位。</td><td data-edit></td></tr><tr><td class="lock">挂单</td><td data-edit>显示挂单状态。</td><td data-edit></td></tr><tr><td class="lock">航线</td><td data-edit>显示起运港及目的港。</td><td data-edit></td></tr><tr><td class="lock">箱数</td><td data-edit>显示提单箱数。</td><td data-edit></td></tr></tbody></table></div></div><div class="sub"><div class="sub-k">数据排序规则</div><div class="sub-v" data-edit>沿用已有列表排序，原型按演示数据顺序。</div></div></div>
-<div class="fn item" data-k="②" onclick="flashAllNoScroll('②')"><div class="fn-t"><span class="num">②</span><span class="fn-name">选择范围并提交导出</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>点击提单列表「导出」，选择原有导出类型，再打开导出范围弹窗。确认成功后关闭弹窗并提示「导出任务已提交，请前往导出中心查看。」取消或关闭不创建任务。</div></div><div class="sub"><div class="sub-k">范围说明</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>范围 🔒</th><th>取数与默认规则</th><th>备注</th></tr></thead><tbody><tr><td class="lock">导出已勾选数据</td><td data-edit>仅当前页勾选数据。有勾选时默认选中，0 条时置灰。</td><td data-edit></td></tr><tr><td class="lock">导出当前页</td><td data-edit>当前页内所有提单，勾选状态不影响该范围。</td><td data-edit></td></tr><tr><td class="lock">导出全部查询结果</td><td data-edit>按当前状态标签、查询条件与用户数据权限取数。没有勾选时默认选中，页码和每页数量不限制该范围。</td><td data-edit></td></tr></tbody></table></div></div><div class="sub"><div class="sub-k">业务规则说明</div><div class="sub-v rules"><div data-edit>各选项显示对应条数，底部预计条数随范围切换。待订舱 7,450 条、每页 100 条时，选择全部查询结果只创建一个 7,450 条的导出任务。</div><div data-edit>提交时校验导出权限和数据权限，快照保存所选导出类型、范围和取数条件。选择已勾选须传非空 ID 列表，选择当前页须传页码及每页数量，选择全部时后端忽略分页参数。</div><div data-edit>空结果提示「暂无符合条件的数据」；无权限提示「无导出权限」。相同用户、类型、范围和取数参数的任务正在处理时，提示「相同导出任务正在处理中，请勿重复提交」。均不创建新任务。</div><div data-edit>提交失败时提示「导出任务提交失败，请重试」，弹窗和所选范围保留。非法范围拒绝提交。导出不修改提单数据或业务状态。</div><div data-edit>生产导出复用现有模板的格式、字段及取值。原型用模拟工作簿验收取数、条数和拆分。分批数量、拆分阈值与接口实际字段名由研发确定。</div></div></div></div></section></div>
-<div class="menu-pane hidden" data-menu="exports" data-label="导出中心"><div class="text-xs text-slate-500 mb-2">当前菜单　<b>导出中心</b></div><section class="mb-4"><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">一、页面概述</h3><div class="bg-white border border-slate-200 rounded-lg p-3 text-xs"><div class="sub"><div class="sub-k">菜单位置</div><div class="sub-v" data-edit>导出 → 导出中心</div></div><div class="sub"><div class="sub-k">解决问题</div><div class="sub-v" data-edit>复用导出中心查看提单导出任务，下载文件或重新执行失败任务。</div></div><div class="sub"><div class="sub-k">权限说明</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>功能点 🔒</th><th>操作权限</th><th>数据权限</th><th>备注</th></tr></thead><tbody><tr><td class="lock">①查询导出任务</td><td data-edit></td><td data-edit></td><td data-edit></td></tr><tr><td class="lock">②下载导出文件</td><td data-edit></td><td data-edit></td><td data-edit></td></tr><tr><td class="lock">③重新导出</td><td data-edit></td><td data-edit></td><td data-edit></td></tr></tbody></table></div></div></div></section><section><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">二、功能说明</h3><div class="fn item" data-k="①" onclick="flashAllNoScroll('①')"><div class="fn-t"><span class="num">①</span><span class="fn-name">查询导出任务</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>进入现有导出中心查看提单任务。按任务状态筛选，点详情查看任务创建时的导出条件、数量和结果。</div></div><div class="sub"><div class="sub-k">状态流转</div><div class="sub-v" data-edit>处理中 → 成功或失败。提交后更改查询、状态或分页不影响原任务。</div></div><div class="sub"><div class="sub-k">列表字段</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>元素 🔒</th><th>展示逻辑说明</th><th>备注</th></tr></thead><tbody><tr><td class="lock">任务编号 / 提交时间</td><td data-edit>显示任务编号及创建时间。</td><td data-edit></td></tr><tr><td class="lock">导出类型 / 范围</td><td data-edit>显示选择的现有导出类型及三种范围之一。</td><td data-edit></td></tr><tr><td class="lock">导出数量</td><td data-edit>显示本次任务范围内且有权限的提单数，每种类型使用同一数据范围。</td><td data-edit></td></tr><tr><td class="lock">状态</td><td data-edit>处理中、成功、失败。失败展示原因。</td><td data-edit></td></tr><tr><td class="lock">操作</td><td data-edit>可查看详情。成功时可下载，失败时可重新导出。</td><td data-edit></td></tr></tbody></table></div></div><div class="sub"><div class="sub-k">数据排序规则</div><div class="sub-v" data-edit>按提交时间倒序。</div></div></div>
+<div class="menu-pane" data-menu="bills" data-label="提单管理"><div class="text-xs text-slate-500 mb-2">当前菜单　<b>提单管理</b></div><section class="mb-4"><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">一、页面概述</h3><div class="bg-white border border-slate-200 rounded-lg p-3 text-xs"><div class="sub"><div class="sub-k">菜单位置</div><div class="sub-v" data-edit>单据 → 提单 → 提单</div></div><div class="sub"><div class="sub-k">解决问题</div><div class="sub-v" data-edit data-revised>按勾选状态自动确定导出范围。已勾选数据直接导出，未勾选时确认全量异步导出。</div></div><div class="sub"><div class="sub-k">权限说明</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>功能点 🔒</th><th>操作权限</th><th>数据权限</th><th>备注</th></tr></thead><tbody><tr><td class="lock">①提单查询</td><td data-edit></td><td data-edit></td><td data-edit></td></tr><tr><td class="lock">②提单导出</td><td data-edit></td><td data-edit></td><td data-edit></td></tr></tbody></table></div></div></div></section><section><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">二、功能说明</h3><div class="fn item" data-k="①" onclick="flashAllNoScroll('①')"><div class="fn-t"><span class="num">①</span><span class="fn-name">提单查询</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit data-revised>按状态标签、关键词、提单号及柜号查询，空条件忽略，其他条件取交集。跨页保留行勾选。查询结果为 0 条时，「导出」置灰，无法提交。</div></div><div class="sub"><div class="sub-k">状态流转</div><div class="sub-v" data-edit></div></div><div class="sub"><div class="sub-k">列表字段</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>元素 🔒</th><th>展示逻辑说明</th><th>备注</th></tr></thead><tbody><tr><td class="lock">行勾选</td><td data-edit data-revised>可跨页勾选。表头全选勾选当前页全部行，已勾选的其他页面保留。取消表头全选仅取消本页。</td><td data-edit></td></tr><tr><td class="lock">柜号</td><td data-edit>显示集装箱编号。</td><td data-edit></td></tr><tr><td class="lock">提单号 / 参考号</td><td data-edit>显示提单号及参考号。</td><td data-edit></td></tr><tr><td class="lock">类型</td><td data-edit>显示运输方式。</td><td data-edit></td></tr><tr><td class="lock">线路</td><td data-edit>显示业务线路。</td><td data-edit></td></tr><tr><td class="lock">经营单位</td><td data-edit>显示经营单位。</td><td data-edit></td></tr><tr><td class="lock">挂单</td><td data-edit>显示挂单状态。</td><td data-edit></td></tr><tr><td class="lock">航线</td><td data-edit>显示起运港及目的港。</td><td data-edit></td></tr><tr><td class="lock">箱数</td><td data-edit>显示提单箱数。</td><td data-edit></td></tr></tbody></table></div></div><div class="sub"><div class="sub-k">数据排序规则</div><div class="sub-v" data-edit>沿用已有列表排序，原型按演示数据顺序。</div></div></div>
+<div class="fn item" data-k="②" data-revised onclick="flashAllNoScroll('②')"><div class="fn-t"><span class="num">②</span><span class="fn-name">提单导出</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>选择现有导出类型后点击「导出」。系统根据勾选情况直接下载，或打开全量导出确认框。</div></div><div class="sub"><div class="sub-k">业务规则说明</div><div class="sub-v rules"><div data-edit>有勾选且查询结果非空时，点击「导出」即下载权限范围内的已勾选提单，包含选中的其他页记录。流程不弹窗、不二次确认，也不创建全量任务。要仅导出当前页时，先取消其他页勾选，再用表头全选当前页。</div><div data-edit>未勾选且查询结果大于 0 时，点击「导出」打开「导出提单」。显示当前导出类型、基于已生效查询条件的总条数、权限范围和异步处理说明。弹窗打开时不创建任务。</div><div data-edit>确认后，无论结果只有 1 条还是 7,450 条，均创建全量异步任务。取数按当前状态、已生效查询条件和数据权限计算，分页参数不限制导出范围。成功后关闭弹窗，提示「导出任务已提交，您可继续进行其他操作。」</div><div data-edit>点击「取消」或右上角关闭时只关闭弹窗，不发起请求、不创建任务。当前查询结果为 0 条时，「导出」置灰。</div><div data-edit>任务创建失败时沿用既有异常提示，保留弹窗并且不显示成功提示。重复提交、任务失败与下载沿用导出中心现有机制。导出不改变提单数据。</div><div data-edit>原型工具栏默认展示 SI，可预选一个或多个已有模板。下载工作簿使用演示数据，正式系统复用已有导出模板和文件格式。</div></div></div></div></section></div>
+<div class="menu-pane hidden" data-menu="exports" data-label="导出中心"><div class="text-xs text-slate-500 mb-2">当前菜单　<b>导出中心</b></div><section class="mb-4"><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">一、页面概述</h3><div class="bg-white border border-slate-200 rounded-lg p-3 text-xs"><div class="sub"><div class="sub-k">菜单位置</div><div class="sub-v" data-edit>导出 → 导出中心</div></div><div class="sub"><div class="sub-k">解决问题</div><div class="sub-v" data-edit>复用导出中心查看提单导出任务，下载文件或重新执行失败任务。</div></div><div class="sub"><div class="sub-k">权限说明</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>功能点 🔒</th><th>操作权限</th><th>数据权限</th><th>备注</th></tr></thead><tbody><tr><td class="lock">①查询导出任务</td><td data-edit></td><td data-edit></td><td data-edit></td></tr><tr><td class="lock">②下载导出文件</td><td data-edit></td><td data-edit></td><td data-edit></td></tr><tr><td class="lock">③重新导出</td><td data-edit></td><td data-edit></td><td data-edit></td></tr></tbody></table></div></div></div></section><section><h3 class="text-sm font-bold text-slate-800 border-l-[3px] border-blue-600 pl-2 mb-2">二、功能说明</h3><div class="fn item" data-k="①" onclick="flashAllNoScroll('①')"><div class="fn-t"><span class="num">①</span><span class="fn-name">查询导出任务</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>进入现有导出中心查看提单任务。按任务状态筛选，点详情查看任务创建时的导出条件、数量和结果。</div></div><div class="sub"><div class="sub-k">状态流转</div><div class="sub-v" data-edit>处理中 → 成功或失败。提交后更改查询、状态或分页不影响原任务。</div></div><div class="sub"><div class="sub-k">列表字段</div><div class="sub-v"><table class="spec-tb"><thead><tr><th>元素 🔒</th><th>展示逻辑说明</th><th>备注</th></tr></thead><tbody><tr><td class="lock">任务编号 / 提交时间</td><td data-edit>显示任务编号及创建时间。</td><td data-edit></td></tr><tr><td class="lock">导出类型 / 范围</td><td data-edit data-revised>显示任务使用的现有导出类型和「全部查询结果」范围。</td><td data-edit></td></tr><tr><td class="lock">导出数量</td><td data-edit>显示本次任务范围内且有权限的提单数，每种类型使用同一数据范围。</td><td data-edit></td></tr><tr><td class="lock">状态</td><td data-edit>处理中、成功、失败。失败展示原因。</td><td data-edit></td></tr><tr><td class="lock">操作</td><td data-edit>可查看详情。成功时可下载，失败时可重新导出。</td><td data-edit></td></tr></tbody></table></div></div><div class="sub"><div class="sub-k">数据排序规则</div><div class="sub-v" data-edit>按提交时间倒序。</div></div></div>
 <div class="fn item" data-k="②" onclick="flashAllNoScroll('②')"><div class="fn-t"><span class="num">②</span><span class="fn-name">下载导出文件</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>任务成功后点击「下载」，或在任务详情逐卷下载、下载全部文件。</div></div><div class="sub"><div class="sub-k">业务规则说明</div><div class="sub-v rules"><div data-edit>后台分批处理并按需拆分，单一模板各分卷合计覆盖任务数据，无重复或遗漏。原型每 3,000 条拆分仅用于演示。</div><div data-edit>生成失败时不提供不完整文件。文件保留期限与过期处理沿用现有导出中心。</div></div></div></div>
 <div class="fn item" data-k="③" onclick="flashAllNoScroll('③')"><div class="fn-t"><span class="num">③</span><span class="fn-name">重新导出</span></div><div class="sub"><div class="sub-k">交互</div><div class="sub-v" data-edit>在失败任务行点击「重新导出」。校验通过后使用该任务的导出类型及取数条件创建新的异步任务。</div></div><div class="sub"><div class="sub-k">业务规则说明</div><div class="sub-v rules"><div data-edit>当前权限不足或相同任务在处理中时拒绝提交并提示原因。原失败任务保留失败原因，不展示下载入口。</div></div></div></div></section></div>
     </div>
@@ -19407,7 +19414,7 @@ body[data-spec="shown"] #app .task-notice{right:calc(38% + 20px);max-width:54%}
 
 <!-- ==================== 左侧原型模板（不被渲染覆盖，导出时原样保留） ==================== -->
 <script type="text/x-template" id="protoTpl">
-<div class="shell" @click="finder=false">
+<div class="shell" @click="finder=false;typeMenu=false">
 <header>
  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="white"/><path fill="#267ef0" d="M4 10L28 6 17 13 13 26 9 24 12 14z"/><path fill="#f6ab00" d="M16 16l11-7-9 12z"/></svg>天图通逊</div>
  <div class="find" @click.stop><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17l4 4m-2-10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><input v-model="search" @focus="finder=true" @input="finder=true" @keydown.enter="go(matches[0]?.id)" placeholder="搜索菜单" aria-label="搜索菜单"><div class="pop" v-if="finder"><button v-for="p in matches" @click="go(p.id)">{{p.title}}</button><small v-if="!matches.length">未找到菜单</small></div></div>
@@ -19430,8 +19437,8 @@ body[data-spec="shown"] #app .task-notice{right:calc(38% + 20px);max-width:54%}
  <div class="line"><button type="button" class="btn" @click="query(true)">重置</button><button class="btn primary"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17l4 4m-2-10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg>查询</button><span class="badge-in" data-k="①" @click.stop="focusNum('①')">①</span></div></form>
  <div class="card">
  <div class="bill-tabs" role="tablist" aria-label="提单状态"><button v-for="[state,n] in visibleStatusTabs" :key="state" role="tab" :aria-selected="tab===state" @click="tab=state;changePage(1)">{{state}} <span>{{countfmt(n)}}</span></button></div>
- <div class="spread bar"><div class="line"><button class="btn primary" @click="openExport"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/></svg>导出</button><span class="badge-in" data-k="②" @click.stop="focusNum('②')">②</span></div><span class="dim">已勾选 {{countfmt(selected.length)}} 条</span></div>
- <div class="scroll bill-table"><table><thead><tr><th class="check-col"><input type="checkbox" aria-label="勾选当前页" :checked="visible.length>0&&selected.length===visible.length" :disabled="!visible.length" @change="selectAll($event.target.checked)"></th><th>柜号</th><th>提单号 / 参考号</th><th>类型</th><th>线路</th><th>经营单位</th><th>挂单</th><th>航线</th><th>箱数</th></tr></thead>
+ <div class="spread bar"><div class="line"><button class="btn primary" :disabled="!queried.length||directBusy||!choices.length" @click="openExport"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/></svg>导出</button><div class="type-menu" @click.stop><button class="btn" type="button" :aria-expanded="typeMenu" aria-label="选择导出类型" @click="typeMenu=!typeMenu">导出类型　{{choices.length===1?choices[0]:choices.length?choices.length+' 项':'请选择'}} ▾</button><div class="pop type-options" v-if="typeMenu"><label v-for="type in templates" :key="type" class="choice"><input type="checkbox" :checked="choices.includes(type)" @change="toggleType(type,$event.target.checked)">{{type}}</label></div></div><span class="badge-in" data-k="②" @click.stop="focusNum('②')">②</span></div><span class="dim">已勾选 {{countfmt(selected.length)}} 条</span></div>
+ <div class="scroll bill-table"><table><thead><tr><th class="check-col"><input type="checkbox" aria-label="勾选当前页" :checked="visible.length>0&&pageSelected===visible.length" :indeterminate="pageSelected>0&&pageSelected<visible.length" :disabled="!visible.length" @change="selectAll($event.target.checked)"></th><th>柜号</th><th>提单号 / 参考号</th><th>类型</th><th>线路</th><th>经营单位</th><th>挂单</th><th>航线</th><th>箱数</th></tr></thead>
  <tbody><tr v-for="item in visible" :key="item.id"><td class="check-col"><input type="checkbox" v-model="selected" :value="item.id" :aria-label="'勾选 '+item.bill"></td><td>{{item.container}}</td><td>{{item.bill}}<small>{{item.reference}}</small></td><td>{{item.type}}</td><td>{{item.line}}</td><td>{{item.unit}}</td><td>{{item.booking}}</td><td>{{item.route}}</td><td>{{item.boxes}}</td></tr></tbody></table>
  <div class="empty" v-if="!visible.length">暂无符合条件的数据</div></div>
  <footer class="bill-pager"><span>共 {{countfmt(queried.length)}} 条</span><select aria-label="每页数量" v-model.number="pageSize" @change="changePage(1)"><option :value="100">100 条/页</option><option :value="50">50 条/页</option><option :value="20">20 条/页</option></select>
@@ -19441,7 +19448,7 @@ body[data-spec="shown"] #app .task-notice{right:calc(38% + 20px);max-width:54%}
  <div v-else-if="menu==='exports'">
  <div class="card"><div class="spread bar"><h2>提单导出任务 <span class="badge-in" data-k="①" @click.stop="focusNum('①')">①</span></h2><select v-model="taskStatus" aria-label="任务状态"><option value="">全部状态</option><option>处理中</option><option>成功</option><option>失败</option></select></div>
  <div class="scroll task-table"><table><thead><tr><th>任务编号 / 提交时间</th><th>导出类型 / 范围</th><th>导出数量</th><th>状态</th><th class="pin">操作</th></tr></thead><tbody>
- <tr v-for="task in taskRows" :key="task.id"><td>{{task.id}}<small>{{task.date}}</small></td><td>{{task.types.join('、')}}<small>{{definitions.find(item=>item.key===task.scope)?.label}}</small></td><td>{{countfmt(task.ids.length)}} 条</td>
+ <tr v-for="task in taskRows" :key="task.id"><td>{{task.id}}<small>{{task.date}}</small></td><td>{{task.types.join('、')}}<small>全部查询结果</small></td><td>{{countfmt(task.ids.length)}} 条</td>
  <td><span class="tag" :class="task.status">{{task.status}}</span><small v-if="task.status==='处理中'&&task.progress">{{task.progress}}%</small><small v-else-if="task.status==='成功'">{{task.files.length}} 个文件</small><small v-else-if="task.status==='失败'">{{task.reason}}</small></td>
  <td class="pin"><button class="link" @click="showTask(task)">详情</button><span class="badge-in" data-k="①" @click.stop="focusNum('①')">①</span><template v-if="task.status==='成功'">　<button class="link" @click="downloadAll(task)">下载</button><span class="badge-in" data-k="②" @click.stop="focusNum('②')">②</span></template><template v-if="task.status==='失败'">　<button class="link" @click="retry(task)">重新导出</button><span class="badge-in" data-k="③" @click.stop="focusNum('③')">③</span></template></td>
  </tr></tbody></table><div class="empty" v-if="!taskRows.length">暂无导出任务</div></div><footer>共 {{taskRows.length}} 条</footer></div>
@@ -19449,23 +19456,19 @@ body[data-spec="shown"] #app .task-notice{right:calc(38% + 20px);max-width:54%}
  <p v-if="notice" class="task-notice" role="status">{{notice}} <button v-if="notice.startsWith('导出任务已提交')&&menu==='bills'" class="link" @click="go('exports')">前往导出中心</button><button type="button" class="close-notice" aria-label="关闭提示" @click="notice=''">×</button></p>
  </main>
 </div>
-<div class="veil" v-if="modal" @click.self="close"><div class="modal" role="dialog" :aria-label="({types:'选择导出类型',scope:'导出提单',task:'导出任务详情'})[modal]">
-<div class="spread bar"><h2>{{({types:'选择导出类型',scope:'导出提单',task:'导出任务详情'})[modal]}}</h2><button type="button" aria-label="关闭" style="font-size:20px;color:#52606d" @click="close">×</button></div>
-<template v-if="modal==='types'"><div class="inner">
-<p class="dim">可选择一个或多个现有导出模板。</p>
-<div class="template-grid"><label v-for="type in templates" :key="type" class="choice"><input type="checkbox" v-model="choices" :value="type">{{type}}</label></div></div>
-<footer><button class="btn" @click="close">取消</button><button class="btn primary" :disabled="!choices.length" @click="chooseScope(choices)">选择导出范围</button></footer></template>
-<template v-else-if="modal==='scope'"><div class="inner">
+<div class="veil" v-if="modal" @click.self="close"><div class="modal" role="dialog" :aria-label="modal==='scope'?'导出提单':'导出任务详情'">
+<div class="spread bar"><h2>{{modal==='scope'?'导出提单':'导出任务详情'}}</h2><button type="button" aria-label="关闭" style="font-size:20px;color:#52606d" @click="close">×</button></div>
+<template v-if="modal==='scope'"><div class="inner">
 <div class="scope-meta"><span>导出类型</span><strong>{{choices.join('、')}}</strong></div>
-<div class="blocktitle">导出范围</div><div class="scope-options">
-<label v-for="item in definitions" :key="item.key" :class="['range',{picked:scope===item.key,unavailable:counts[item.key]===0}]">
-<input type="radio" name="scope" :value="item.key" v-model="scope" :disabled="counts[item.key]===0"><span>{{item.label}}</span><strong>{{countfmt(counts[item.key])}} 条</strong></label>
-</div><p class="hint scope-hint">{{definitions.find(item=>item.key===scope)?.help}}</p>
+<p class="confirm-heading">当前未勾选数据，是否导出全部查询结果？</p>
+<p class="confirm-copy">将导出当前状态、查询条件及数据权限范围内的全部提单，不受分页限制。</p>
+<div class="confirm-count spread"><span>预计导出数量</span><strong>{{countfmt(queried.length)}} 条</strong></div>
+<p class="hint scope-hint">全量导出采用后台异步处理，您可继续进行其他操作，并在现有导出任务管理入口下载文件。</p>
 <p role="alert" class="error" v-if="error">{{error}}</p></div>
-<footer class="scope-footer"><span>预计导出 <strong>{{countfmt(counts[scope]||0)}}</strong> 条</span><button class="btn" @click="close">取消</button><button class="btn primary" @click="confirmExport">确认导出</button></footer></template>
+<footer><button class="btn" @click="close">取消</button><button class="btn primary" @click="confirmExport">确认导出</button></footer></template>
 <template v-else-if="detail"><div class="inner">
 <div class="spread"><strong>{{detail.id}}</strong><span class="tag" :class="detail.status">{{detail.status}}</span></div>
-<div class="grid2 task-fields"><div><small>导出类型</small>{{detail.types.join('、')}}</div><div><small>导出范围</small>{{definitions.find(item=>item.key===detail.scope)?.label}}</div>
+<div class="grid2 task-fields"><div><small>导出类型</small>{{detail.types.join('、')}}</div><div><small>导出范围</small>全部查询结果</div>
 <div><small>提交时状态标签</small>{{detail.tab}}</div><div><small>导出数量</small>{{countfmt(detail.ids.length)}} 条</div><div class="wide"><small>提交时查询条件</small><span v-if="!(detail.params.keyword||detail.params.bill||detail.params.container)">未填写查询条件</span><span v-else>关键词 {{detail.params.keyword||'—'}} · 提单号 {{detail.params.bill||'—'}} · 柜号 {{detail.params.container||'—'}}</span></div></div>
 <p v-if="detail.status==='处理中'" class="hint">任务处理中，可返回提单列表继续操作。</p>
 <p v-if="detail.reason" class="error">{{detail.reason}}</p>
@@ -19584,7 +19587,7 @@ const menu=ref(INIT_MENU);
 const focusNum = key => window.flashAll(key);
 const switchMenu = id => { menu.value=id;window.showMenuPane(id); };
 const pages = [
-  { id:'bills', title:'提单管理', group:'单据', path:'单据 / 提单 / 提单', desc:'按状态及查询条件筛选提单，选择导出模板与范围。' },
+  { id:'bills', title:'提单管理', group:'单据', path:'单据 / 提单 / 提单', desc:'按状态及查询条件筛选提单。勾选后直接导出，未勾选时确认全量导出。' },
   { id:'exports', title:'导出中心', group:'导出', path:'导出 / 导出中心', desc:'查看提单导出任务进度与结果，下载已生成的文件。' },
 ];
 const page = computed(() => pages.find(item => item.id === menu.value) || pages[0]);
@@ -19635,37 +19638,49 @@ const onPageIds = computed(()=>visible.value.map(row=>row.id));
 const countfmt = number => new Intl.NumberFormat('zh-CN').format(number);
 function changePage(next) {
  pageNum.value = Math.min(Math.max(1,Math.trunc(Number(next)||1)),pageCount.value);
- selected.value=[];
 }
 function query(reset=false) {
  if(reset) Object.assign(filters,blank());
  applied.value=Object.fromEntries(Object.entries(filters).map(([key,val])=>[key,val.trim()]));
  changePage(1);
 }
-function selectAll(checked) { selected.value = checked ? [...onPageIds.value] : []; }
+const pageSelected = computed(() => onPageIds.value.filter(id => selected.value.includes(id)).length);
+function selectAll(checked) {
+ const page = new Set(onPageIds.value);
+ selected.value = checked ? [...new Set([...selected.value, ...page])] : selected.value.filter(id => !page.has(id));
+}
 const templates = ["ISF","SI","VGM","XY","清关资料","箱单","MeiW","MeiW-Other","欧线-模板二","欧线-模板一","欧线-模板三","英国空运出口报关","SFUK模版8"];
-const modal = ref(''), choices = ref([]), scope = ref('ALL'), error = ref(''), notice = ref(''), detail = ref(null);
+const modal = ref(''), choices = ref(['SI']), typeMenu = ref(false), directBusy = ref(false), error = ref(''), notice = ref(''), detail = ref(null);
 const taskList = ref([]), taskStatus = ref('');
 const taskRows = computed(()=>taskList.value.filter(task=>!taskStatus.value||task.status===taskStatus.value));
-const definitions = [
-  {key:'SELECTED',label:'导出已勾选数据',help:'仅导出当前页已勾选的提单。'},
-  {key:'PAGE',label:'导出当前页',help:'导出当前页全部提单，包含没有勾选的行。'},
-  {key:'ALL',label:'导出全部查询结果',help:'导出当前状态、查询条件及数据权限范围内的全部提单，不受分页数量限制。'}
-];
-const counts = computed(()=>({SELECTED:selected.value.length,PAGE:visible.value.length,ALL:queried.value.length}));
 function go(id) {
  if(!id)return;
- switchMenu(id);finder.value=false;demoOpen.value=false;search.value='';modal.value='';error.value='';notice.value='';
+ switchMenu(id);finder.value=false;demoOpen.value=false;typeMenu.value=false;search.value='';modal.value='';error.value='';notice.value='';
+}
+function toggleType(type, enabled) {
+ choices.value = enabled ? [...new Set([...choices.value,type])] : choices.value.filter(value => value !== type);
 }
 function openExport() {
- notice.value='';error.value='';
+ notice.value='';error.value='';typeMenu.value=false;
  if(!demo.allowExport){notice.value='无导出权限';return;}
- if(!queried.value.length){notice.value='暂无符合条件的数据';return;}
- choices.value=[];modal.value='types';
+ if(!queried.value.length||!choices.value.length||directBusy.value)return;
+ if(selected.value.length){void exportSelected();return;}
+ modal.value='scope';
 }
-function chooseScope(names) {
- if(!names.length){error.value='请选择导出类型';return;}
- choices.value=[...names];scope.value=counts.value.SELECTED?'SELECTED':'ALL';modal.value='scope';error.value='';
+async function exportSelected() {
+ const ids = selected.value.filter(id => canView(lookup.get(id)));
+ if(!ids.length){notice.value='暂无符合条件的数据';return;}
+ directBusy.value=true;
+ try {
+   const date=new Date().toISOString().slice(0,10).replaceAll('-','');
+   const files=choices.value.map(type=>({
+     name:safeFileText(type)+'_提单示例_'+date+'.xlsx',
+     blob:createWorkbook(workbookHeaders,ids.map(id=>fileRows(lookup.get(id))),'示例数据')
+   }));
+   await downloadAll({id:'提单批量导出示例_'+date,status:'成功',files});
+   notice.value='已导出 '+countfmt(ids.length)+' 条已勾选提单';
+ }catch(error){notice.value='导出失败，请重试';}
+ finally{directBusy.value=false;}
 }
 function safeFileText(value){return value.replace(/[\\/:*?"<>|]/g,'_');}
 const fileRows = record => [record.container,record.bill,record.reference,record.type,record.line,record.unit,record.booking,record.route,record.boxes];
@@ -19695,14 +19710,11 @@ async function generateFiles(task, fail) {
    task.files=[];task.status='失败';task.reason=failure instanceof Error?failure.message:'文件生成失败，请重新导出';
  }
 }
-function requestForRange() {
- const common={types:[...choices.value],scope:scope.value,tab:tab.value,params:{...applied.value},permission:demo.data};
- if(scope.value==='SELECTED') return {...common,selectedIds:[...selected.value].sort((a,b)=>a-b),ids:[...selected.value]};
- if(scope.value==='PAGE') return {...common,pageNum:pageNum.value,pageSize:pageSize.value,ids:[...onPageIds.value]};
- return {...common,ids:queried.value.map(row=>row.id)};
+function snapshotAll() {
+ return {types:[...choices.value],tab:tab.value,params:{...applied.value},permission:demo.data,ids:queried.value.map(row=>row.id)};
 }
-function signature(p) {
- return JSON.stringify([ [...p.types].sort(),p.scope,p.tab,p.params,p.permission,p.selectedIds||null,p.pageNum||null,p.pageSize||null]);
+function signature(snapshot) {
+ return JSON.stringify([[...snapshot.types].sort(),snapshot.tab,snapshot.params,snapshot.permission,snapshot.ids]);
 }
 function createTask(snapshot) {
  if(!demo.allowExport)return '无导出权限';
@@ -19720,15 +19732,15 @@ function createTask(snapshot) {
  return '';
 }
 function confirmExport() {
- if(!definitions.some(item=>item.key===scope.value)){error.value='请选择有效的导出范围';return;}
- error.value=createTask(requestForRange());
+ if(modal.value!=='scope')return;
+ error.value=createTask(snapshotAll());
  if(error.value)return;
  modal.value='';
- notice.value='导出任务已提交，请前往导出中心查看。';
+ notice.value='导出任务已提交，您可继续进行其他操作。';
 }
 function retry(task) {
  if(task.status!=='失败')return;
- notice.value=createTask({...task,permission:demo.data})||'导出任务已提交，请前往导出中心查看。';
+ notice.value=createTask({...task,permission:demo.data})||'导出任务已提交，您可继续进行其他操作。';
 }
 function saveFile(blob,filename) {
  const url=URL.createObjectURL(blob);
@@ -19749,12 +19761,12 @@ function close() {
  error.value='';
 }
 Vue.onMounted(()=>{
- document.addEventListener('keydown',event=>{if(event.key==='Escape'){close();finder.value=false;}});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'){close();finder.value=false;typeMenu.value=false;}});
  new MutationObserver(()=>mini.value=document.body.dataset.spec!=='hidden').observe(document.body,{attributes:true,attributeFilter:['data-spec']});
 });
 return {menu,page,mini,search,finder,matches,pages,go,focusNum,visibleStatusTabs,tab,pageNum,pageSize,pageCount,selected,demoOpen,
- filters,applied,queried,visible,countfmt,changePage,query,selectAll,demo,modal,choices,templates,scope,error,notice,detail,taskStatus,taskRows,
- definitions,counts,openExport,chooseScope,confirmExport,retry,downloadAll,saveFile,showTask,close};
+ filters,applied,queried,visible,countfmt,changePage,query,selectAll,pageSelected,demo,modal,choices,templates,typeMenu,toggleType,directBusy,error,notice,detail,taskStatus,taskRows,
+ openExport,confirmExport,retry,downloadAll,saveFile,showTask,close};
 
 }}).mount("#app");
 </script>
@@ -19762,12 +19774,41 @@ return {menu,page,mini,search,finder,matches,pages,go,focusNum,visibleStatusTabs
 <!-- ==================== 右侧说明：编辑与持久化 ==================== -->
 <script>
 // ★ 每次新建系统生成一个新的 key，避免与别的原型串味
-var PROTO_KEY = "proto-tiantu-bill-export-b2-v1";
+var PROTO_KEY = "proto-tiantu-bill-export-b2-v2";
 var body = document.getElementById('specBody');
 var editing = false, saveTimer = null;
 
 function loadSaved(){
-  try{ var s = localStorage.getItem(PROTO_KEY); if(s) body.innerHTML = s; }catch(e){}
+  try {
+    var saved = localStorage.getItem(PROTO_KEY);
+    if (saved) { body.innerHTML = saved; return; }
+    if (PROTO_KEY !== 'proto-tiantu-bill-export-b2-v2' || localStorage.getItem(PROTO_KEY + ':migrated')) return;
+    var previous = localStorage.getItem('proto-tiantu-bill-export-b2-v1');
+    if (!previous) return;
+    var oldSpec = document.createElement('template');
+    oldSpec.innerHTML = previous;
+    oldSpec.content.querySelectorAll('.menu-pane[data-menu]').forEach(function(oldPane) {
+      var nextPane = Array.from(body.querySelectorAll('.menu-pane[data-menu]')).find(function(pane) { return pane.dataset.menu===oldPane.dataset.menu; });
+      if (!nextPane) return;
+      oldPane.querySelectorAll('[data-user-edited]').forEach(function(edited) {
+        if (edited.closest('.user-section')) return;
+        var indexes = [];
+        for (var node = edited; node !== oldPane; node = node.parentElement) indexes.unshift(Array.prototype.indexOf.call(node.parentElement.children,node));
+        var target = indexes.reduce(function(parent,index){return parent && parent.children[index];},nextPane);
+        if (target && target.tagName===edited.tagName && target.hasAttribute('data-edit') && !target.closest('[data-revised]')) {
+          target.textContent = edited.textContent;
+          target.setAttribute('data-user-edited','1');
+        }
+      });
+      oldPane.querySelectorAll('.user-section').forEach(function(section) {
+        section = section.cloneNode(true);
+        section.querySelectorAll('[contenteditable]').forEach(function(element){element.removeAttribute('contenteditable');});
+        nextPane.appendChild(section);
+      });
+    });
+    localStorage.setItem(PROTO_KEY, body.innerHTML);
+    localStorage.setItem(PROTO_KEY + ':migrated','1');
+  } catch(e) {}
 }
 function save(){
   try{ localStorage.setItem(PROTO_KEY, body.innerHTML);
