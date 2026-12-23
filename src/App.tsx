@@ -11,6 +11,7 @@ import WarehouseTransitOutPage from './components/WarehouseTransitOutPage';
 import OverseasTransitPage from './components/OverseasTransitPage';
 import WarehouseShipmentPage from './components/WarehouseShipmentPage';
 import BillOfLadingPage from './components/BillOfLadingPage';
+import { useBillExportDownloads } from './components/useBillExportDownloads';
 import OvertimeWaybillsPage from './components/OvertimeWaybillsPage';
 import OverseasTransitOrderPage from './components/OverseasTransitOrderPage';
 import OverseasWarehouseInterceptPage, { cancelInterceptsByWaybill, getCancelableInterceptWaybillIds, getActiveInterceptWaybillIds, initializeMockCancelableIntercepts, getInterceptInstructionRows } from './components/OverseasWarehouseInterceptPage';
@@ -65,6 +66,7 @@ function readWaybillInsurance(): Record<string, unknown> {
 }
 
 export default function App() {
+  const billExport = useBillExportDownloads();
   // Tabs management
   const [openTabs, setOpenTabs] = useState<string[]>(initialWorkspaceTab === '运单' ? ['运单', '常量管理'] : ['运单', '常量管理', initialWorkspaceTab]);
   const [currentTab, setCurrentTab] = useState<string>(initialWorkspaceTab);
@@ -653,6 +655,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Header toolbar component */}
         <Header
+          billExportDownloads={billExport.downloads}
           currentTab={currentTab}
           onTabChange={handleTabChange}
           selectedWarehouse={selectedWarehouse}
@@ -716,7 +719,7 @@ export default function App() {
         ) : currentTab === '运单时效监控' ? (
           <OvertimeWaybillsPage />
         ) : currentTab === '提单' ? (
-          <BillOfLadingPage addToast={addToast} />
+          <BillOfLadingPage addToast={addToast} submitAllExport={billExport.submit} />
         ) : currentTab === '快递单' ? (
           <ExpressOrderPage addToast={addToast} uparcelOrders={uparcelExpressOrders} />
         ) : currentTab === '快递账号' ? (

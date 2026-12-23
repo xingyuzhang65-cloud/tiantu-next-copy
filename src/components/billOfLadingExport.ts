@@ -12,6 +12,19 @@ export const billExportTemplates = [
   '欧线-模板二', '欧线-模板一', '欧线-模板三', '英国空运出口报关', 'SFUK模版8',
 ] as const;
 
+export type BillExportFile = Awaited<ReturnType<typeof buildBillExport>>;
+
+export function downloadBillExport(file: BillExportFile) {
+  const url = URL.createObjectURL(file.blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function buildBillExport(templateNames: string[], records: BillExportRecord[], date = new Date(), options: { loadSfukTemplate?: SfukTemplateLoader } = {}) {
   if (!records.length) throw new Error('请先勾选需要导出的提单');
   const names = [...new Set(templateNames)];

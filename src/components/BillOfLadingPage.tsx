@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ChevronDown, Download, Plus, RefreshCw, Search, Settings2, Trash2 } from 'lucide-react';
 import NiuKuOrderDrawer from './NiuKuOrderDrawer';
 import BillOfLadingExportDialog from './BillOfLadingExportDialog';
+import type { SubmitBillExport } from './useBillExportDownloads';
 
 type BillRow = {
   container: string;
@@ -39,7 +40,10 @@ const rows: BillRow[] = [
 const tabs = [['待订舱', 6693], ['已订舱', 2486], ['已出发', 13039], ['已到站', 252], ['已清关', 49], ['已完成', 2261], ['已作废', 4], ['全部', 24784]] as const;
 const headers = ['柜号', '提单号', '改单', '类型', '线路', '转船', '承运商', '经营单位', '挂单', '航线', '箱数', '实重', '体积', '材重', '收费量', '收货人信息', '体积比', '海运费', '备注', '推送平台', 'POD&ISAI订阅'];
 
-export default function BillOfLadingPage({ addToast }: { addToast: (message: string, type: 'success' | 'info' | 'warning') => void }) {
+export default function BillOfLadingPage({ addToast, submitAllExport }: {
+  addToast: (message: string, type: 'success' | 'info' | 'warning') => void;
+  submitAllExport: SubmitBillExport;
+}) {
   const [keyword, setKeyword] = useState('');
   const [billNo, setBillNo] = useState('');
   const [containerNo, setContainerNo] = useState('');
@@ -48,8 +52,8 @@ export default function BillOfLadingPage({ addToast }: { addToast: (message: str
   const [page, setPage] = useState(1);
   const [pushOpen, setPushOpen] = useState(false);
   const [pushMenuOpen, setPushMenuOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
-  const closeExport = useCallback(() => setExportOpen(false), []);
+  const [exportScope, setExportScope] = useState<{ records: BillRow[]; allResults: boolean } | null>(null);
+  const closeExport = useCallback(() => setExportScope(null), []);
   const activeBill = rows.find((row) => selected.includes(row.container)) || rows[0];
 
   const filtered = useMemo(() => rows.filter((row) => {
@@ -61,6 +65,12 @@ export default function BillOfLadingPage({ addToast }: { addToast: (message: str
   const toggleAll = () => setSelected(allChecked ? [] : filtered.map((row) => row.container));
   const toggle = (id: string) => setSelected((value) => value.includes(id) ? value.filter((item) => item !== id) : [...value, id]);
   const notify = (name: string, tone: 'success' | 'info' | 'warning' = 'info') => addToast(selected.length ? name + '已处理 ' + selected.length + ' 条提单' : name + '功能已触发', tone);
+
+  function openExport() {
+    setPushMenuOpen(false);
+    const allResults = selected.length === 0;
+    setExportScope({ records: allResults ? filtered : rows.filter(row => selected.includes(row.container)), allResults });
+  }
 
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden bg-[#f3f5f7] p-2.5 text-[12px] text-[#354052]" style={{ fontFamily: 'Microsoft YaHei, PingFang SC, Arial, sans-serif' }}>
@@ -91,10 +101,7 @@ export default function BillOfLadingPage({ addToast }: { addToast: (message: str
           <button type="button" onClick={() => notify('更新统计', 'success')} className="rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white">更新统计</button>
           <button type="button" onClick={() => notify('删除', 'warning')} className="flex items-center gap-1 rounded bg-[#df3e3e] px-3 py-1.5 font-semibold text-white"><Trash2 className="h-3.5 w-3.5" />删除</button>
           <button type="button" onClick={() => notify('作废', 'warning')} className="rounded bg-[#df3e3e] px-3 py-1.5 font-semibold text-white">作废</button>
-          <button type="button" onClick={() => {
-            if (!selected.length) { addToast('请先勾选需要导出的提单', 'warning'); return; }
-            setPushMenuOpen(false); setExportOpen(true);
-          }} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white"><Download className="h-3.5 w-3.5" />导出<ChevronDown className="h-3 w-3" /></button>
+          <button type="button" onClick={openExport} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white"><Download className="h-3.5 w-3.5" />导出<ChevronDown className="h-3 w-3" /></button>
           <div className="relative shrink-0">
             <button type="button" onClick={() => setPushMenuOpen((value) => !value)} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white hover:bg-[#064a97]">推送下单<ChevronDown className="h-3 w-3" /></button>
             {pushMenuOpen && <div className="absolute left-0 top-full z-50 mt-1 w-36 overflow-hidden rounded border border-slate-200 bg-white py-1 text-[12px] shadow-xl">
@@ -133,7 +140,14 @@ export default function BillOfLadingPage({ addToast }: { addToast: (message: str
         </div>
       </section>
       <NiuKuOrderDrawer open={pushOpen} bill={activeBill.bill} container={activeBill.container} onClose={() => setPushOpen(false)} addToast={addToast} />
-      <BillOfLadingExportDialog open={exportOpen} records={rows.filter(row => selected.includes(row.container))} onClose={closeExport} />
+      <BillOfLadingExportDialog
+        open={exportScope !== null}
+        records={exportScope?.records ?? []}
+        allResults={exportScope?.allResults ?? false}
+        submitAllExport={submitAllExport}
+        onSubmitted={() => addToast('导出任务已提交，您可继续进行其他操作。', 'success')}
+        onClose={closeExport}
+      />
     </main>
   );
 }

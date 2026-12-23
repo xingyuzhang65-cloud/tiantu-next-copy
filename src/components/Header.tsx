@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import HeaderHelpEntry from './HeaderHelpEntry';
+import { downloadBillExport } from './billOfLadingExport';
+import type { BillExportDownload } from './useBillExportDownloads';
 import { 
   Bell, Download, MapPin, Globe, ChevronDown, Check, X,
   LogOut, User, ShieldAlert, FileClock
 } from 'lucide-react';
 
 interface HeaderProps {
+  billExportDownloads: BillExportDownload[];
   currentTab: string;
   onTabChange: (tab: string) => void;
   selectedWarehouse: string;
@@ -16,6 +19,7 @@ interface HeaderProps {
 }
 
 export default function Header({ 
+  billExportDownloads,
   currentTab, 
   onTabChange, 
   selectedWarehouse, 
@@ -25,6 +29,7 @@ export default function Header({
   addToast
 }: HeaderProps) {
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showDownloads, setShowDownloads] = useState(false);
   const [showWarehouseMenu, setShowWarehouseMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [utcTime, setUtcTime] = useState('');
@@ -189,14 +194,44 @@ export default function Header({
         </div>
 
         {/* Downloads list button */}
-        <button
-          id="btn-downloads"
-          onClick={() => addToast('暂无进行中的下载任务', 'info')}
-          className="rounded-full p-1.5 hover:bg-slate-100 transition-colors text-slate-600"
-          title="下载任务"
-        >
-          <Download className="h-4.5 w-4.5" />
-        </button>
+        <div className="relative" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setShowDownloads(false);
+        }} onKeyDown={event => {
+          if (event.key === 'Escape') {
+            setShowDownloads(false);
+            event.currentTarget.querySelector('button')?.focus();
+          }
+        }}>
+          <button
+            id="btn-downloads"
+            type="button"
+            aria-expanded={showDownloads}
+            onClick={() => {
+              if (billExportDownloads.length) setShowDownloads(!showDownloads);
+              else addToast('暂无进行中的下载任务', 'info');
+            }}
+            className="rounded-full p-1.5 hover:bg-slate-100 transition-colors text-slate-600"
+            title="下载任务"
+          >
+            <Download className="h-4.5 w-4.5" />
+          </button>
+          {showDownloads && <section aria-label="下载任务列表" className="absolute right-0 top-full z-[100] mt-2 w-80 max-w-[85vw] rounded-lg border border-slate-200 bg-white shadow-xl">
+            <h2 className="border-b border-slate-100 px-4 py-2 text-sm font-semibold text-slate-800">下载任务</h2>
+            <ul className="max-h-80 divide-y divide-slate-100 overflow-auto">
+              {billExportDownloads.map(job => <li key={job.id} className="space-y-1 px-4 py-3 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <strong className="text-slate-800">提单导出 · {job.templates.join('、')}</strong>
+                  <span className="shrink-0 text-slate-600">{job.status}</span>
+                </div>
+                <p className="text-slate-500">全部查询结果 · {job.count.toLocaleString('zh-CN')} 条</p>
+                {job.status === '失败' && <p className="text-red-600">{job.error}</p>}
+                {job.status === '成功' && job.files.map((file, index) => <button key={file.filename} type="button" title={file.filename} onClick={() => downloadBillExport(file)} className="mr-3 text-blue-700 hover:underline">
+                  {job.files.length === 1 ? '下载' : `下载第 ${index + 1} 卷`}
+                </button>)}
+              </li>)}
+            </ul>
+          </section>}
+        </div>
 
         {/* Separation vertical line */}
         <div className="h-4 w-px bg-slate-200" />
