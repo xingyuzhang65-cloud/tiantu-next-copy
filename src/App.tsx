@@ -20,6 +20,9 @@ import ExpressAccountPage from './components/ExpressAccountPage';
 import ReceivableDetailsPage from './components/ReceivableDetailsPage';
 import ReceivableExpensesPage from './components/ReceivableExpensesPage';
 import ReceivableBillsPage from './components/ReceivableBillsPage';
+import SurchargeReviewPage from './components/SurchargeReviewPage';
+import SurchargeRulesPage, { SurchargeDemo } from './components/SurchargeRulesPage';
+import { exampleWaybill, reviewExample } from './components/surchargeWorkflow';
 import { loadExpressAccountSettings, saveExpressAccountSettings, type ExpressAccountSettings, type ExpressChannel } from './components/expressAccountSettings';
 import { loadUparcelExpressOrders, saveUparcelExpressOrders } from './components/expressOrderRecords';
 import UserManagementPage from './components/UserManagementPage';
@@ -51,8 +54,11 @@ const workspaceHashByTab: Record<string, string> = {
   应收明细: '#receivable-details',
   应收费用: '#receivable-expenses',
   应收对账单: '#receivable-bills',
+  附加费审核: '#surcharge-review',
   货站: '#freight-stations',
   拖车费单价配置: '#trucking-rules',
+  附加费规则配置: '#surcharge-rules',
+  运单: '#waybills',
 };
 const initialWorkspaceTab = Object.keys(workspaceHashByTab).find(tab => workspaceHashByTab[tab] === location.hash) || '运单';
 const waybillInsuranceStorageKey = 'tiantu-waybill-buy-insurance-v1';
@@ -70,6 +76,7 @@ export default function App() {
   // Tabs management
   const [openTabs, setOpenTabs] = useState<string[]>(initialWorkspaceTab === '运单' ? ['运单', '常量管理'] : ['运单', '常量管理', initialWorkspaceTab]);
   const [currentTab, setCurrentTab] = useState<string>(initialWorkspaceTab);
+  const [expenseTarget, setExpenseTarget] = useState('');
   const [currentSubView, setCurrentSubView] = useState<string>(initialWorkspaceTab);
   const [expressAccountSettings, setExpressAccountSettings] = useState(loadExpressAccountSettings);
   const [uparcelExpressOrders, setUparcelExpressOrders] = useState(loadUparcelExpressOrders);
@@ -296,6 +303,7 @@ export default function App() {
   const [waybills, setWaybills] = useState<Waybill[]>(() => {
     const savedInsurance = readWaybillInsurance();
     return ([
+    exampleWaybill, reviewExample,
     {
       id: 'HD2606161063',
       fbaCode: 'FBA19G6M4C7B',
@@ -306,6 +314,7 @@ export default function App() {
       carrier: '美线海卡',
       zipCode: '85043-2356',
       station: '塘厦仓',
+      departurePort: '盐田港',
       customerType: 'vip',
       status: '已收货',
       packagesCount: 15,
@@ -326,6 +335,7 @@ export default function App() {
       carrier: '美线空派',
       zipCode: '90001-A42',
       station: '塘厦仓',
+      departurePort: '青岛港',
       customerType: 'vip',
       status: '转运中',
       packagesCount: 4,
@@ -346,6 +356,7 @@ export default function App() {
       carrier: '英线海卡',
       zipCode: 'EC1A-1BB',
       station: '广州仓',
+      departurePort: '上海港',
       customerType: '基础价格',
       status: '异常件',
       packagesCount: 30,
@@ -366,6 +377,7 @@ export default function App() {
       carrier: '德线空派',
       zipCode: '80331-MUC',
       station: '义乌仓',
+      departurePort: '宁波港',
       customerType: '基础价格',
       status: '待揽收',
       packagesCount: 8,
@@ -386,6 +398,7 @@ export default function App() {
       carrier: '美线海卡',
       zipCode: '85043-2356',
       station: '义乌仓',
+      departurePort: '盐田港',
       customerType: 'vip',
       status: '转运中',
       packagesCount: 22,
@@ -426,6 +439,7 @@ export default function App() {
       carrier: '美线海卡',
       zipCode: '91752-ONT8',
       station: '塘厦仓',
+      departurePort: '青岛港',
       customerType: '普通客户',
       status: '待揽收',
       packagesCount: 6,
@@ -445,6 +459,7 @@ export default function App() {
       carrier: '美线空派',
       zipCode: '90001-LAX',
       station: '塘厦仓',
+      departurePort: '上海港',
       customerType: '基础价格',
       status: '转运中',
       packagesCount: 9,
@@ -464,6 +479,7 @@ export default function App() {
       carrier: '英线海卡',
       zipCode: '80331-MUC',
       station: '广州仓',
+      departurePort: '宁波港',
       customerType: 'vip',
       status: '已收货',
       packagesCount: 18,
@@ -491,6 +507,7 @@ export default function App() {
   // Tab operators
   const handleTabChange = (tabName: string) => {
     setCurrentTab(tabName);
+    if (tabName !== '应收明细') setExpenseTarget('');
     setCurrentSubView(tabName);
     history.replaceState(null, '', `${location.pathname}${location.search}${workspaceHashByTab[tabName] || ''}`);
     addToast(`导航至 [${tabName}] 工作窗口`, 'info');
@@ -725,15 +742,22 @@ export default function App() {
         ) : currentTab === '快递账号' ? (
           <ExpressAccountPage settings={expressAccountSettings} onChange={updateExpressAccountSettings} />
         ) : currentTab === '应收明细' ? (
-          <ReceivableDetailsPage addToast={addToast} />
+          <ReceivableDetailsPage addToast={addToast} target={expenseTarget} />
         ) : currentTab === '应收费用' ? (
           <ReceivableExpensesPage addToast={addToast} openBills={() => navigateToView('应收对账单')} />
         ) : currentTab === '应收对账单' ? (
           <ReceivableBillsPage addToast={addToast} />
+        ) : currentTab === '附加费审核' ? (
+          <SurchargeReviewPage addToast={addToast} openDetails={id => {
+            setExpenseTarget(id);
+            navigateToView('应收明细');
+          }} />
         ) : currentTab === '货站' ? (
           <FreightStationsPage addToast={addToast} />
         ) : currentTab === '拖车费单价配置' ? (
           <TruckingPage addToast={addToast} />
+        ) : currentTab === '附加费规则配置' ? (
+          <SurchargeRulesPage addToast={addToast} />
         ) : currentTab === '仓库出货' ? (
           <WarehouseShipmentPage addToast={addToast} />
         ) : currentTab === '海外中转单管理' ? (
@@ -807,6 +831,8 @@ export default function App() {
         {currentTab !== '创建客户指令' && <div className="bg-white border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-400 select-none">
           <div className="flex items-center gap-4">
             <span>天图通逊操作后台 v4.62 (高级版)</span>
+            {['运单', '应收明细', '附加费审核', '附加费规则配置'].includes(currentTab) &&
+              <SurchargeDemo waybills={waybills} addToast={addToast} />}
             <span>|</span>
             <span className="flex items-center gap-1">
               <ShieldCheck className="h-3.5 w-3.5 text-blue-500" />

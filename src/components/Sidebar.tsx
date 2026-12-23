@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useMode } from './surchargeWorkflow';
 import {
   FileText, Warehouse, Box, ClipboardList, CreditCard,
   MessageSquareCode, BarChart3, Settings, Users,
@@ -12,14 +13,15 @@ interface SidebarProps {
   onSubViewChange: (view: string) => void;
 }
 
-const receivableViews = ['应收明细', '应收费用', '应收对账单'];
+const receivableViews = ['应收明细', '应收费用', '应收对账单', '附加费审核'];
 
 export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProps) {
-  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : ['货站', '快递账号', '拖车费单价配置'].includes(currentSubView) ? '配置' : '单据');
+  const [activeRail, setActiveRail] = useState(receivableViews.includes(currentSubView) ? '财务' : ['货站', '快递账号', '附加费规则配置', '拖车费单价配置'].includes(currentSubView) ? '配置' : '单据');
   const [receivablesExpanded, setReceivablesExpanded] = useState(true);
   const [waybillConfigExpanded, setWaybillConfigExpanded] = useState(true);
   const [baseOpen,setBaseOpen]=useState(true);
   const [financeExpanded, setFinanceExpanded] = useState(true);
+  const mode = useMode();
   const [warningExpanded, setWarningExpanded] = useState(true);
   const [timelinessExpanded, setTimelinessExpanded] = useState(true);
   const [waybillExpanded, setWaybillExpanded] = useState(true);
@@ -34,7 +36,7 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
       setActiveRail('财务');
       setReceivablesExpanded(true);
     }
-    if (['货站', '快递账号', '拖车费单价配置'].includes(currentSubView)) setActiveRail('配置');
+    if (['货站', '快递账号', '附加费规则配置', '拖车费单价配置'].includes(currentSubView)) setActiveRail('配置');
     if(currentSubView==='货站')setBaseOpen(true);
     if (currentSubView === '客户') setActiveRail('管理');
     if (currentSubView === '运单') setActiveRail('单据');
@@ -556,6 +558,9 @@ export default function Sidebar({ currentSubView, onSubViewChange }: SidebarProp
                   {financeExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 </button>
                 {financeExpanded && <div className="ml-4 border-l border-slate-200 pl-2">
+                  {mode.view && <button id="submenu-item-附加费规则配置" type="button" onClick={() => onSubViewChange('附加费规则配置')}
+                    aria-current={currentSubView === '附加费规则配置' ? 'page' : undefined}
+                    className="flex w-full rounded px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-200/50 aria-[current=page]:bg-blue-50 aria-[current=page]:font-semibold aria-[current=page]:text-blue-600">附加费规则配置</button>}
                   <button id="submenu-item-拖车费单价配置" type="button" onClick={() => onSubViewChange('拖车费单价配置')}
                     aria-current={currentSubView === '拖车费单价配置' ? 'page' : undefined}
                     className="flex w-full rounded px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-200/50 aria-[current=page]:bg-blue-50 aria-[current=page]:font-semibold aria-[current=page]:text-blue-600">拖车费单价配置</button>

@@ -7,6 +7,10 @@ import {
 } from 'lucide-react';
 import { Waybill, SearchParams, OrderType, WaybillAttachment, WaybillChangeLog, OverseasInterceptRequest } from '../types';
 import WaybillPickingEditor from './WaybillPickingEditor';
+import { billedWeight, halfCommission, useMode, useWorkflow, waybillFlags } from './surchargeWorkflow';
+import { DEPARTURE_PORTS, departurePortText } from './departurePorts';
+import { feeTotal, loadReceivables } from './receivableDetailsData';
+import { FeeLines, SurchargeApplication } from './SurchargeApplication';
 import WaybillOtherInformation from './WaybillOtherInformation';
 import NorthAmericanExpressDrawer from './NorthAmericanExpressDrawer';
 import type { ExpressAccountSettings, ExpressChannel } from './expressAccountSettings';
@@ -262,6 +266,23 @@ export default function TableSection({
   const [customsDeclarationTypeDropdownOpen, setCustomsDeclarationTypeDropdownOpen] = useState(false);
   const CUSTOMS_DECLARATION_OPTIONS = ['托管报关', '报关退税'];
 
+  // 标识 / 未标识 filters (match waybill flags such as 提成减半)
+  const [flagFilter, setFlagFilter] = useState('');
+  const [unflaggedFilter, setUnflaggedFilter] = useState('');
+
+  // 起运港 multi-select filter
+  const [departurePorts, setDeparturePorts] = useState<string[]>([]);
+  const [departurePortDropdownOpen, setDeparturePortDropdownOpen] = useState(false);
+  useEffect(() => {
+    if (!departurePortDropdownOpen) return;
+    const handler = () => setDeparturePortDropdownOpen(false);
+    window.addEventListener('click', handler);
+    return () => window.removeEventListener('click', handler);
+  }, [departurePortDropdownOpen]);
+  const toggleDeparturePort = (port: string) => {
+    setDeparturePorts(prev => prev.includes(port) ? prev.filter(item => item !== port) : [...prev, port]);
+  };
+
   // Close trade mode dropdown on outside click
   useEffect(() => {
     if (!tradeModeDropdownOpen) return;
@@ -318,7 +339,10 @@ export default function TableSection({
     groupCode: '',
     carrier: '',
     tradeMode: [],
-    customsDeclarationType: []
+    customsDeclarationType: [],
+    flag: '',
+    unflagged: '',
+    departurePorts: []
   });
 
   // Collapsible search block
@@ -403,6 +427,15 @@ export default function TableSection({
 
   const [activeDetailWaybill, setActiveDetailWaybill] = useState<Waybill | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState('基础信息');
+  const [applying, setApplying] = useState<Waybill | null>(null);
+  const workflow = useWorkflow();
+  const mode = useMode();
+  const flagOptions = Array.from(new Set([halfCommission, ...waybills.flatMap(w => waybillFlags(workflow, w.id))]));
+  const portOptions = Array.from(new Set([...DEPARTURE_PORTS, ...waybills.map(w => w.departurePort).filter((port): port is string => !!port)]));
+  const feesById = React.useMemo(() => new Map(loadReceivables().filter(row => !row.instructionNo)
+    .map(row => [row.waybillNo, row.fees])), [workflow, appliedFilters]);
+  const detailFees = activeDetailWaybill ? feesById.get(activeDetailWaybill.id) ?? [] : [];
+  const detailRequests = workflow?.applications.filter(r => r.waybillNo === activeDetailWaybill?.id) ?? [];
   const [pickingPanelOpen, setPickingPanelOpen] = useState(false);
   const [pickingDataWaybill, setPickingDataWaybill] = useState<Waybill | null>(null);
   const [pickingDrafts, setPickingDrafts] = useState<Record<string, PickingTransferRow[]>>({});
@@ -428,6 +461,7 @@ export default function TableSection({
       const matchKey = keys.some(k => 
         item.id.toLowerCase().includes(k.trim()) || 
         item.fbaCode.toLowerCase().includes(k.trim()) ||
+        waybillFlags(workflow, item.id).some(flag => flag.includes(k.trim())) ||
         (item.remarks && item.remarks.toLowerCase().includes(k.trim()))
       );
       if (!matchKey) return false;
@@ -460,6 +494,16 @@ export default function TableSection({
       const matchValue = valueModes.length > 0 && valueModes.includes(itemDeclType);
       if (!matchEmpty && !matchValue) return false;
     }
+
+    // 标识 / 未标识 match (e.g. 提成减半)
+    if (appliedFilters.flag || appliedFilters.unflagged) {
+      const itemFlags = waybillFlags(workflow, item.id);
+      if (appliedFilters.flag && !itemFlags.includes(appliedFilters.flag)) return false;
+      if (appliedFilters.unflagged && itemFlags.includes(appliedFilters.unflagged)) return false;
+    }
+
+    // 起运港 match (multi-select: any selected port)
+    if (appliedFilters.departurePorts.length > 0 && !appliedFilters.departurePorts.includes(item.departurePort || '')) return false;
 
     // Status Tab Match
     if (activeStatusTab === '已下单') {
@@ -553,10 +597,11 @@ export default function TableSection({
   // Filter apply and reset
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setAppliedFilters({ keywords, groupCode, carrier, tradeMode, customsDeclarationType });
+    setAppliedFilters({ keywords, groupCode, carrier, tradeMode, customsDeclarationType, flag: flagFilter, unflagged: unflaggedFilter, departurePorts });
     setCurrentPage(1);
     setTradeModeDropdownOpen(false);
     setCustomsDeclarationTypeDropdownOpen(false);
+    setDeparturePortDropdownOpen(false);
     addToast('已根据输入条件重新检索匹配运单', 'success');
   };
 
@@ -566,7 +611,11 @@ export default function TableSection({
     setCarrier('');
     setTradeMode([]);
     setCustomsDeclarationType([]);
-    setAppliedFilters({ keywords: '', groupCode: '', carrier: '', tradeMode: [], customsDeclarationType: [] });
+    setFlagFilter('');
+    setUnflaggedFilter('');
+    setDeparturePorts([]);
+    setDeparturePortDropdownOpen(false);
+    setAppliedFilters({ keywords: '', groupCode: '', carrier: '', tradeMode: [], customsDeclarationType: [], flag: '', unflagged: '', departurePorts: [] });
     setCurrentPage(1);
     setSelectedIds([]);
     addToast('搜索条件已重置，显示全量日志', 'info');
@@ -616,7 +665,7 @@ export default function TableSection({
       return;
     }
 
-    const header = ['运单号', 'FBA编号', '客户名称', '渠道', '分组号', '国家', '仓库/货站', '件数', '状态', '创建时间', '备注'];
+    const header = ['运单号', 'FBA编号', '客户名称', '渠道', '分组号', '国家', '仓库/货站', '起运港', '件数', '状态', '创建时间', '备注'];
     const rows = exportScopeWaybills.map(item => [
       item.id,
       item.fbaCode,
@@ -625,6 +674,7 @@ export default function TableSection({
       item.groupCode,
       item.country,
       item.station,
+      item.departurePort || '',
       item.packagesCount,
       item.status,
       item.createTime,
@@ -1238,7 +1288,7 @@ export default function TableSection({
       ['仓库代码', getWarehouseCode(waybill)],
     ],
     [
-      ['收费重', String(Math.max(waybill.packagesCount * 6, 1))],
+      ['收费重', String(billedWeight(waybill, workflow) ?? '—')],
       ['实重', String(Math.max(waybill.packagesCount * 6, 1))],
       ['材积重', (waybill.packagesCount * 12.86).toFixed(1)],
       ['计泡系数', '6000'],
@@ -1259,7 +1309,7 @@ export default function TableSection({
     ['邮编', waybill.zipCode],
     ['电话', getPhone(waybill)],
     ['报关方式', waybill.customsDeclarationType || '托管报关'],
-    ['收费重', String(Math.max(waybill.packagesCount * 6, 1))],
+    ['收费重', String(billedWeight(waybill, workflow) ?? '—')],
     ['主品名', waybill.description],
     ['是否购买国内查验宝', waybill.insurance ? '是' : '否'],
   ]);
@@ -1413,12 +1463,12 @@ export default function TableSection({
                 {/* Keywords Input */}
                 <div className="relative">
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                    关键字 (单号/FBA)
+                    关键字 (单号/FBA/标识)
                   </label>
                   <input
                     id="search-keywords"
                     type="text"
-                    placeholder="输入查询单号，多个用','隔开"
+                    placeholder="输入单号、FBA或标识，多个用英文逗号隔开"
                     value={keywords}
                     onChange={(e) => setKeywords(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none transition-all placeholder:text-slate-400"
@@ -1617,6 +1667,89 @@ export default function TableSection({
                           </span>
                         );
                       })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 标识 */}
+                <div>
+                  <label htmlFor="search-flag" className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    标识
+                  </label>
+                  <select
+                    id="search-flag"
+                    value={flagFilter}
+                    onChange={(e) => setFlagFilter(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none transition-all"
+                  >
+                    <option value="">全部标识</option>
+                    {flagOptions.map(flag => <option key={flag} value={flag}>{flag}</option>)}
+                  </select>
+                </div>
+
+                {/* 未标识 */}
+                <div>
+                  <label htmlFor="search-unflagged" className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    未标识
+                  </label>
+                  <select
+                    id="search-unflagged"
+                    value={unflaggedFilter}
+                    onChange={(e) => setUnflaggedFilter(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none transition-all"
+                  >
+                    <option value="">全部运单</option>
+                    {flagOptions.map(flag => <option key={flag} value={flag}>未标识{flag}</option>)}
+                  </select>
+                </div>
+
+                {/* 起运港 — Multi-select */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    起运港
+                  </label>
+                  <div className="relative" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => setDeparturePortDropdownOpen(!departurePortDropdownOpen)}
+                      className="flex items-center justify-between w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs hover:border-blue-400 transition-colors"
+                    >
+                      <span className={departurePorts.length === 0 ? 'text-slate-400' : 'text-slate-700'}>
+                        {departurePorts.length === 0 ? '全部起运港' : `已选 ${departurePorts.length} 个`}
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                    </button>
+                    {departurePortDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl py-1">
+                        {portOptions.map(port => {
+                          const selected = departurePorts.includes(port);
+                          return (
+                            <button
+                              key={port}
+                              type="button"
+                              onClick={() => toggleDeparturePort(port)}
+                              className={`flex w-full items-center justify-between px-3 py-2 text-xs text-left hover:bg-blue-50 transition-colors ${
+                                selected ? 'text-blue-700 font-medium' : 'text-slate-600'
+                              }`}
+                            >
+                              <span>{port}</span>
+                              {selected && <Check className="h-3.5 w-3.5 text-blue-600" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {departurePorts.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {departurePorts.map(port => (
+                        <span key={port} className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] text-blue-700 font-medium">
+                          {port}
+                          <button type="button" onClick={() => toggleDeparturePort(port)} className="text-blue-400 hover:text-red-500">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -2167,10 +2300,12 @@ export default function TableSection({
                     </button>
                   </th>
                   <th className="w-36 py-3 px-3 text-xs">拣货时间</th>
+                  <th className="w-24 py-3 px-3 text-xs">拣货站</th>
+                  <th className="w-24 py-3 px-3 text-xs">起运港</th>
+                  <th className="w-[180px] py-3 px-3 text-xs text-center">应收</th>
                   <th className="w-36 py-3 px-3 text-xs">出货单</th>
                   <th className="w-32 py-3 px-3 text-xs">集团单号</th>
                   <th className="w-40 py-3 px-3 text-xs">客户</th>
-                  <th className="w-32 py-3 px-3 text-xs">附加费申请</th>
                   <th className="w-28 py-3 px-3 text-xs">邮编</th>
                   <th className="w-36 py-3 px-3 text-xs font-semibold">经营单位</th>
                   <th className="w-28 py-3 px-3 text-xs">报关方式</th>
@@ -2184,6 +2319,8 @@ export default function TableSection({
                 {paginatedWaybills.length > 0 ? (
                   paginatedWaybills.map((w) => {
                     const isSelected = selectedIds.includes(w.id);
+                    const fees = feesById.get(w.id);
+                    const flags = waybillFlags(workflow, w.id);
                     return (
                       <tr 
                         key={w.id}
@@ -2222,10 +2359,11 @@ export default function TableSection({
                             <span className="text-amber-500 font-bold" title="推荐星标">★</span>
                             {w.insurance ? (
                               <span className="bg-blue-100 text-blue-800 text-[9px] font-extrabold px-1 rounded" title="已投查验保">保</span>
-                            ) : (
+                            ) : !flags.length ? (
                               <span className="bg-slate-100 text-slate-500 text-[9px] font-extrabold px-1 rounded" title="普通货品">无</span>
-                            )}
+                            ) : null}
                           </div>
+                          {flags.map(flag => <span key={flag} className="inline-block mt-1 rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800 whitespace-nowrap">{flag}</span>)}
                         </td>
 
                         {/* 创建时间 */}
@@ -2237,6 +2375,19 @@ export default function TableSection({
                         <td className="py-2.5 px-3 font-mono text-slate-500">
                           {w.pickupTime}
                         </td>
+
+                        {/* 拣货站 */}
+                        <td className="py-2.5 px-3 text-xs text-slate-500" title={w.station || undefined}>
+                          {w.station || '--'}
+                        </td>
+
+                        {/* 起运港 */}
+                        <td className="py-2.5 px-3 text-xs text-slate-500" title={w.departurePort || undefined}>
+                          {departurePortText(w.departurePort)}
+                        </td>
+
+                        {/* 应收 */}
+                        <td className="sc-fees">{fees?.length ? <FeeLines fees={fees} /> : null}</td>
 
                         {/* 出货单 */}
                         <td className="py-2.5 px-3 font-semibold text-slate-800 truncate max-w-[120px]" title={w.description}>
@@ -2251,15 +2402,6 @@ export default function TableSection({
                         {/* 客户 */}
                         <td className="py-2.5 px-3 text-slate-800 font-semibold truncate max-w-[130px]" title={w.customerName || '付豪跨境电商群'}>
                           {w.customerName || '付豪跨境电商事业群'}
-                        </td>
-
-                        {/* 附加费申请 */}
-                        <td className="py-2.5 px-3">
-                          {w.insurance ? (
-                            <span className="text-amber-600 font-bold">拼箱查验费</span>
-                          ) : (
-                            <span className="text-slate-400">无</span>
-                          )}
                         </td>
 
                         {/* 邮编 */}
@@ -2423,6 +2565,8 @@ export default function TableSection({
 
       </div>
 
+      {applying && <SurchargeApplication waybill={applying} names={financeAdditionalFeeOptions} onClose={() => setApplying(null)}
+        onSaved={() => { setApplying(null); addToast('提交成功，申请已进入待审核', 'success'); }} />}
       {pickingDataWaybill && <WaybillPickingEditor waybill={pickingDataWaybill} onClose={() => setPickingDataWaybill(null)} notify={addToast} />}
       {activeDetailWaybill && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45">
@@ -2616,11 +2760,12 @@ export default function TableSection({
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                       <h3 className="text-sm font-bold text-slate-800">应收费用</h3>
                       <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
-                        <span className="rounded bg-blue-50 px-2 py-1 font-bold text-blue-600">费用合计： 0.00</span>
-                        <span className="px-1 font-bold text-blue-600">已申请: 0</span>
+                        <span className="rounded bg-blue-50 px-2 py-1 font-bold text-blue-600">费用合计： {feeTotal(detailFees).toFixed(2)}</span>
+                        <span className="px-1 font-bold text-blue-600">已申请: {detailRequests.length}</span>
                         <button
                           type="button"
-                          onClick={() => addToast('附加费申请功能为展示', 'info')}
+                          disabled={!mode.apply}
+                          onClick={() => setApplying(activeDetailWaybill)}
                           className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-600 hover:bg-slate-50"
                         >
                           附加费申请
@@ -2661,10 +2806,14 @@ export default function TableSection({
                             ))}
                           </tr>
                         </thead>
+                        <tbody>{detailFees.map(fee => <tr key={fee.id}>
+                          {[fee.name, fee.unitPrice, fee.unit, fee.rate, fee.currency, fee.amount.toFixed(2), fee.chargeTime, fee.addedBy, fee.addedAt, fee.note, fee.internalNote, '—'].map((cell, i) =>
+                            <td className="border border-slate-200 px-3 py-2" key={receivableFeeHeaders[i]}>{cell === '' ? '—' : cell}</td>)}
+                        </tr>)}</tbody>
                       </table>
-                      <div className="flex h-44 items-center justify-center border-t border-slate-100 text-xs font-semibold text-slate-500">
+                      {!detailFees.length && <div className="flex h-44 items-center justify-center border-t border-slate-100 text-xs font-semibold text-slate-500">
                         暂无数据
-                      </div>
+                      </div>}
                     </div>
                   </section>
                 </>

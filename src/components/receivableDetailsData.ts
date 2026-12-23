@@ -1,4 +1,6 @@
 import { defaultTailFinance, mockInstructionNumber, mockWaybillNumber, receivableRowKey, splitDemoInstructions, splitDemoWaybill, type ReceivableIdentifiers } from './receivableSplitFields';
+import { billedWeight, exampleWaybill, reviewExample, isDiscount, readWorkflow, type Shipment, type Workflow } from './surchargeWorkflow';
+export { localDateTime } from './surchargeWorkflow';
 
 export const receivableStatuses = ['已收货', '已确认', '转运中', '已签收', '退件'] as const;
 export type ReceivableStatus = typeof receivableStatuses[number];
@@ -8,6 +10,7 @@ export interface ReceivableFee {
   name: string;
   unit: string;
   unitPrice: number;
+  billingWeight?: number;
   amount: number;
   currency: string;
   rate: number;
@@ -73,11 +76,6 @@ export interface ReceivableRow extends ReceivableIdentifiers {
 export type FeeSection = 'fees' | 'additions';
 export const demoReviewer = '演示财务';
 
-
-export function localDateTime(date = new Date()) {
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return offsetDate.toISOString().slice(0, 19).replace('T', ' ');
-}
 
 export function feeValue(fee: ReceivableFee) {
   return Math.round(fee.amount * fee.rate * 100) / 100;
@@ -260,6 +258,36 @@ export async function pushSplitReceivable(instructionNo: string, config: SplitFi
   return navigator.locks ? navigator.locks.request(splitPushKey, push) : push();
 }
 
+function shipmentRow(w: Shipment, state: Workflow): ReceivableRow {
+  const actual = Math.max(w.packagesCount * 6, 1);
+  const volume = Number((w.packagesCount * 0.078).toFixed(2));
+  const requests = state.applications.filter(r => r.waybillNo === w.id);
+  const fees = [exampleWaybill.id, reviewExample.id].includes(w.id) ? [mockFee('base-' + w.id, '基础运费', 'KG', 10, 420, w.pickupTime)] : [];
+  return {
+    waybillNo: w.id, references: [w.fbaCode], groupNo: w.groupCode, instructionNo: '',
+    customer: w.customerName || '塘厦测试客户', customerType: w.customerType, customerLevel: w.customerType,
+    service: w.carrier, businessUnit: '深圳天图', billOfLadingNo: '', containerNo: '', confirmed: '否',
+    status: w.status === '转运中' ? '转运中' : w.status === '异常件' ? '退件' : '已收货',
+    settlement: '月结30天', flag: '', salesRep: '演示销售', followUpRep: '演示跟单', financeRep: demoReviewer,
+    country: w.country, station: w.station, departurePort: w.departurePort || '', city: '', zip: w.zipCode, warehouse: '', customs: '', tax: '', goods: '',
+    vatNo: '', locked: '否', pieces: w.packagesCount, actualWeight: actual, volumeWeight: Number((w.packagesCount * 12.86).toFixed(1)),
+    billedWeight: billedWeight(w, state) ?? 0, volume, density: volume ? Number((actual / volume).toFixed(3)) : 0,
+    itemCount: 0, declaredValue: 0, commissionRate: '', commission: '', applicationNote: requests[0]?.remark ?? '',
+    extraRequest: requests[0]?.content ?? '', internalNote: '', note: '', pickedAt: w.pickupTime, orderedAt: w.createTime,
+    fees, additions: [], issues: [],
+  };
+}
+
+function includeDiscounts(rows: ReceivableRow[], state: Workflow) {
+  const shipments = new Map<string, Shipment>([[exampleWaybill.id, exampleWaybill], [reviewExample.id, reviewExample]]);
+  for (const row of state.applications) {
+    if (isDiscount(row) && row.status === '审核通过' && row.application?.fee) shipments.set(row.waybillNo, row.application.shipment);
+  }
+  const existing = new Set(rows.filter(row => !row.instructionNo).map(row => row.waybillNo));
+  const added = [...shipments.values()].filter(w => !existing.has(w.id)).map(w => shipmentRow(w, state));
+  return [...added, ...rows];
+}
+
 // Tail instruction fees reuse the linked head waybill's station & departure port.
 // Missing head waybills are never backfilled from other waybills.
 function linkedHeadWaybillFields(rows: ReceivableRow[]) {
@@ -279,12 +307,18 @@ function linkedHeadWaybillFields(rows: ReceivableRow[]) {
 export function loadReceivables(): ReceivableRow[] {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || '{}') as Record<string, FeeChanges> | null;
-    return linkedHeadWaybillFields([...truckingExamples, ...loadSplitPushRows(), ...sampleReceivables].map(row => {
+    const state = readWorkflow();
+    const discounts = new Map(state.applications.filter(r => isDiscount(r) && r.status === '审核通过' && r.application?.fee)
+      .map(r => [r.waybillNo, r.application!.fee!]));
+    return linkedHeadWaybillFields(includeDiscounts([...truckingExamples, ...loadSplitPushRows(), ...sampleReceivables], state).map((row) => {
       const changes = saved?.[receivableRowKey(row)];
-      return changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
+      const current = changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
+      const fee = !row.instructionNo && discounts.get(row.waybillNo);
+      if (!fee || current.fees.some(f => f.id === fee.id)) return current;
+      return { ...current, fees: [...current.fees, fee] };
     }));
   } catch {
-    return linkedHeadWaybillFields([...truckingExamples,...sampleReceivables]);
+    return linkedHeadWaybillFields([...truckingExamples, ...sampleReceivables]);
   }
 }
 

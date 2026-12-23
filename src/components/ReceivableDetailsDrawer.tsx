@@ -56,9 +56,9 @@ function FeeTable({ fees, section, onAction }: { fees: ReceivableFee[]; section:
           <tr key={fee.id}>
             {[fee.name, fee.unit, fee.unitPrice, fee.currency, fee.amount.toFixed(2), fee.rate, feeValue(fee).toFixed(2), fee.note, fee.internalNote, fee.addedBy, fee.chargeTime, fee.addedAt].map((value, index) => <td key={feeHeaders[index]}>{value || value === 0 ? value : '—'}</td>)}
             <td>{fee.reviewedAt ? <span className="rv-status is-reviewed">已审核</span> : <div className="rv-fee-actions">
-              <button type="button" className="rv-link" onClick={() => onAction({ mode: 'edit', section, fee })}>编辑</button>
+              {fee.billingWeight == null && <button type="button" className="rv-link" onClick={() => onAction({ mode: 'edit', section, fee })}>编辑</button>}
               <button type="button" className="rv-link" onClick={() => onAction({ mode: 'audit', section, fee })}>审核</button>
-              <button type="button" className="rv-link is-danger" onClick={() => onAction({ mode: 'delete', section, fee })}>删除</button>
+              {fee.billingWeight == null && <button type="button" className="rv-link is-danger" onClick={() => onAction({ mode: 'delete', section, fee })}>删除</button>}
             </div>}</td>
           </tr>
         )) : <tr><td colSpan={feeHeaders.length} className="rv-empty">暂无数据</td></tr>}</tbody>

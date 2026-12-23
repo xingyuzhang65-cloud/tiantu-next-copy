@@ -2,6 +2,8 @@ import {amountTitle,calculate,historyRules} from './trucking';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, Search, Settings } from 'lucide-react';
 import OvertimeDateRange from './OvertimeDateRange';
+import { FeeLines } from './SurchargeApplication';
+import { useWorkflow } from './surchargeWorkflow';
 import ReceivableDetailsDrawer, { ReceivableDialog } from './ReceivableDetailsDrawer';
 import { createWorkbook } from './overtimeWorkbook';
 import { demoReviewer, feeTotal, feeValue, loadReceivables, localDateTime, receivableStatuses, reviewTime, saveReceivableChanges, type ReceivableRow, type ReceivableStatus } from './receivableDetailsData';
@@ -109,7 +111,7 @@ const columns: Column[] = [
   { key: 'actualWeight', label: '实重', width: 70 }, { key: 'volumeWeight', label: '材重', width: 70 },
   { key: 'volume', label: '体积', width: 64 }, { key: 'billedWeight', label: '收费重', width: 72 },
   { key: 'flag', label: '标识', width: 112 },
-  { key: 'receivable', label: '应收', width: 230, render: (row) => row.fees.length ? row.fees.map((fee) => <span className="rv-fee-line" key={fee.id}>{fee.amount} {fee.currency} {fee.name} ({fee.unitPrice}/{fee.unit})</span>) : '—' },
+  { key: 'receivable', label: '应收', width: 230, render: row => <FeeLines fees={row.fees} showTotal /> },
   { key: 'internalNote', label: '内部备注', width: 122 }, { key: 'note', label: '备注', width: 115 },
   { key: 'station', label: '拣货货站', width: 92 }, { key: 'departurePort', label: '起运港', width: 92, render: row => departurePortText(row.departurePort) }, { key: 'pickedAt', label: '拣货时间', width: 152 },
   { key: 'orderedAt', label: '下单时间', width: 152 }, { key: 'locked', label: '锁单', width: 62 },
@@ -139,13 +141,13 @@ function exportRows(rows: ReceivableRow[], byWaybill: boolean) {
   const rules=historyRules();
   const headers = byWaybill
     ? ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', amountTitle, '经营单位', '服务', '起运港', '运单状态', '审核状态', '应收合计(CNY)', '应收追加合计(CNY)']
-    : ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', amountTitle, '起运港', '费用归属', '费用名称', '计量单位', '单价(原币)', '币种', '原币应收金额', '汇率', '人民币应收金额', '审核状态'];
+    : ['指令单号', '运单号', '客户单号', '费用类型', '集团单号', '客户名称', amountTitle, '起运港', '费用归属', '费用名称', '计量单位', '单价(原币)', '币种', '原币应收金额', '汇率', '人民币应收金额', '审核状态', '计费重量(KG)', '费用创建时间'];
   const values = byWaybill
     ? rows.map(row => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, calculate(row,rules).amount ?? '', row.businessUnit, row.service, row.departurePort || '', row.status, filterValue(row, 'auditStatus'), feeTotal(row.fees), feeTotal(row.additions)])
     : rows.flatMap(row => [
       ...row.fees.map(fee => ({ fee, source: '应收明细' })),
       ...row.additions.map(fee => ({ fee, source: '应收追加明细' })),
-    ].map(({ fee, source }) => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, calculate(row,rules).amount ?? '', row.departurePort || '', source, fee.name, fee.unit, fee.unitPrice, fee.currency, fee.amount, fee.rate, feeValue(fee), fee.reviewedAt ? '已审核' : '未审核']));
+    ].map(({ fee, source }) => [...receivableIdentifiers(row), receivableChargeType(row), row.groupNo, row.customer, calculate(row,rules).amount ?? '', row.departurePort || '', source, fee.name, fee.unit, fee.unitPrice, fee.currency, fee.amount, fee.rate, feeValue(fee), fee.reviewedAt ? '已审核' : '未审核', fee.billingWeight ?? '', fee.addedAt]));
   if (!values.length) return false;
   const title = byWaybill ? '应收明细-运单维度' : '应收明细-费用维度';
   const url = URL.createObjectURL(createWorkbook(headers, values, title));
@@ -158,18 +160,24 @@ function exportRows(rows: ReceivableRow[], byWaybill: boolean) {
 }
 
 interface PageProps {
+  target?: string;
   addToast: (text: string, type: 'success' | 'info' | 'warning') => void;
 }
 
-export default function ReceivableDetailsPage({ addToast }: PageProps) {
+export default function ReceivableDetailsPage({ addToast, target }: PageProps) {
   const [rows, setRows] = useState(loadReceivables);
-  const [draft, setDraft] = useState<Filters>(initialFilters);
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const workflow = useWorkflow();
+  useEffect(() => { setRows(loadReceivables()); }, [workflow]);
+  const withDiscounts = rows.some(r => r.fees.some(f => f.billingWeight != null));
+  const defaults: Filters = withDiscounts ? { searchBy: 'keyword' } : initialFilters;
+  const start: Filters = target ? { searchBy: 'waybillNo', keyword: target } : defaults;
+  const [draft, setDraft] = useState<Filters>(start);
+  const [filters, setFilters] = useState<Filters>(start);
   const [draftPorts, setDraftPorts] = useState<string[]>([]);
   const [portFilters, setPortFilters] = useState<string[]>([]);
   const [portDropdownOpen, setPortDropdownOpen] = useState(false);
   const [expanded, setExpanded] = useState(true);
-  const [tab, setTab] = useState<StatusTab>('已收货');
+  const [tab, setTab] = useState<StatusTab>(target || withDiscounts ? '全部' : '已收货');
   const [selected, setSelected] = useState<string[]>([]);
   const [pageSize, setPageSize] = useState(100);
   const [page, setPage] = useState(1);
@@ -178,7 +186,10 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
   const [batchMenu, setBatchMenu] = useState(false);
   const [panel, setPanel] = useState<'columns' | 'statistics' | 'audit' | null>(null);
   const [auditError, setAuditError] = useState('');
-  const [drawerId, setDrawerId] = useState<string | null>(null);
+  const [drawerId, setDrawerId] = useState<string | null>(() => {
+    const match = target && rows.find(row => row.waybillNo === target && !row.instructionNo);
+    return match ? receivableRowKey(match) : null;
+  });
   const table = useRef<HTMLDivElement>(null);
   const selectAll = useRef<HTMLInputElement>(null);
   const portOptions = [...new Set([...DEPARTURE_PORTS, ...rows.map(row => row.departurePort).filter(Boolean)])];
@@ -293,7 +304,7 @@ export default function ReceivableDetailsPage({ addToast }: PageProps) {
         </div>
         <div className="rv-filter-actions">
           <button className="rv-button rv-primary"><Search size={14} />查询</button>
-          <button type="button" className="rv-button" onClick={() => { setDraft(initialFilters); setDraftPorts([]); setPortDropdownOpen(false); apply(initialFilters, []); }}><RotateCcw size={13} />重置</button>
+          <button type="button" className="rv-button" onClick={() => { setDraft(defaults); setDraftPorts([]); setPortDropdownOpen(false); apply(defaults, []); }}><RotateCcw size={13} />重置</button>
           <button type="button" className="rv-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}{expanded ? '收起' : '展开'}</button>
         </div>
       </form>
