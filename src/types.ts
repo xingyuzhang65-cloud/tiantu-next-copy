@@ -38,6 +38,7 @@ export interface Waybill {
   zipCode: string; // e.g. 85043-2356
   station: string; // e.g. 深圳天图
   departurePort?: string; // bill of lading port of departure, e.g. 盐田港
+  billOfLadingNo?: string;
   customerType: 'vip' | '基础价格' | '普通客户';
   status: '已收货' | '待揽收' | '转运中' | '异常件';
   packagesCount: number;

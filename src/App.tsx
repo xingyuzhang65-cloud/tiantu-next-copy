@@ -1,4 +1,6 @@
 import FreightStationsPage from './components/FreightStationsPage';
+import DepartureAirportSettings from './components/DepartureAirportSettings';
+import {billLinks,departureBills,linkedDeparture} from './components/billDepartureLinks';
 import TruckingPage from './components/TruckingPage';
 import React, { useState, useRef, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
@@ -302,8 +304,15 @@ export default function App() {
   // Mock Logistics Data - Pre-populated with details identical to the user's screenshot
   const [waybills, setWaybills] = useState<Waybill[]>(() => {
     const savedInsurance = readWaybillInsurance();
+    const links = billLinks();
+    const bills = departureBills();
     return ([
     exampleWaybill, reviewExample,
+    {
+      ...exampleWaybill, id:'TT-TRUCK-004', groupCode:'TT-TRUCK-004', fbaCode:'FBA-TRUCK-004',
+      description:'拖车费联动演示', station:'厦门仓', customerName:'演示客户 · 拖车费',
+      createTime:'2026-12-08 10:20:00', pickupTime:'2026-12-08 17:00:00', departurePort:'', status:'已收货',
+    },
     {
       id: 'HD2606161063',
       fbaCode: 'FBA19G6M4C7B',
@@ -494,6 +503,7 @@ export default function App() {
       const saved = savedInsurance[waybill.id];
       return {
         ...waybill,
+        ...linkedDeparture(waybill.id,links,bills),
         buyInsurance: typeof saved === 'boolean' ? saved : waybill.buyInsurance ?? false,
         attachments: loadWaybillAttachments(waybill.id, waybill.attachments),
       };
@@ -775,6 +785,7 @@ export default function App() {
         ) : (
           /* General Constant Parameter manager and settings views */
           <div className="flex-1 p-6 overflow-y-auto space-y-6">
+            {currentTab === '常量管理' && <DepartureAirportSettings />}
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm max-w-4xl space-y-4">
               <div className="flex items-center gap-2 border-b border-slate-150 pb-3">
                 <Settings className="h-5 w-5 text-blue-600" />

@@ -8,7 +8,10 @@ import {
 import { Waybill, SearchParams, OrderType, WaybillAttachment, WaybillChangeLog, OverseasInterceptRequest } from '../types';
 import WaybillPickingEditor from './WaybillPickingEditor';
 import { billedWeight, halfCommission, useMode, useWorkflow, waybillFlags } from './surchargeWorkflow';
-import { DEPARTURE_PORTS, departurePortText } from './departurePorts';
+import { departureOptions, departureLabel, departurePortText } from './departurePorts';
+import { departureBills, linkDepartureBill } from './billDepartureLinks';
+import SearchSelect from './SearchSelect';
+import { ReceivableDialog } from './ReceivableDetailsDrawer';
 import { feeTotal, loadReceivables } from './receivableDetailsData';
 import { FeeLines, SurchargeApplication } from './SurchargeApplication';
 import WaybillOtherInformation from './WaybillOtherInformation';
@@ -426,12 +429,13 @@ export default function TableSection({
   const [mergedInterceptReviewed, setMergedInterceptReviewed] = useState(false);
 
   const [activeDetailWaybill, setActiveDetailWaybill] = useState<Waybill | null>(null);
+  const [billLinkForm, setBillLinkForm] = useState<{bill:string;error:string}>();
   const [activeDetailTab, setActiveDetailTab] = useState('基础信息');
   const [applying, setApplying] = useState<Waybill | null>(null);
   const workflow = useWorkflow();
   const mode = useMode();
   const flagOptions = Array.from(new Set([halfCommission, ...waybills.flatMap(w => waybillFlags(workflow, w.id))]));
-  const portOptions = Array.from(new Set([...DEPARTURE_PORTS, ...waybills.map(w => w.departurePort).filter((port): port is string => !!port)]));
+  const portOptions = Array.from(new Set([...departureOptions().map(departureLabel), ...waybills.map(w => w.departurePort).filter((port): port is string => !!port)]));
   const feesById = React.useMemo(() => new Map(loadReceivables().filter(row => !row.instructionNo)
     .map(row => [row.waybillNo, row.fees])), [workflow, appliedFilters]);
   const detailFees = activeDetailWaybill ? feesById.get(activeDetailWaybill.id) ?? [] : [];
@@ -2568,6 +2572,24 @@ export default function TableSection({
       {applying && <SurchargeApplication waybill={applying} names={financeAdditionalFeeOptions} onClose={() => setApplying(null)}
         onSaved={() => { setApplying(null); addToast('提交成功，申请已进入待审核', 'success'); }} />}
       {pickingDataWaybill && <WaybillPickingEditor waybill={pickingDataWaybill} onClose={() => setPickingDataWaybill(null)} notify={addToast} />}
+      {billLinkForm && activeDetailWaybill && <ReceivableDialog title="关联提单" onClose={()=>setBillLinkForm(undefined)}>
+        <form className="space-y-3 text-sm" onSubmit={event=>{
+          event.preventDefault();
+          try {
+            const link=linkDepartureBill(activeDetailWaybill.id,billLinkForm.bill);
+            onUpdateWaybill(activeDetailWaybill.id,link);
+            setActiveDetailWaybill({...activeDetailWaybill,...link});
+            setBillLinkForm(undefined);
+            addToast('已关联提单并同步起运港','success');
+          } catch (error) {setBillLinkForm({...billLinkForm,error:error instanceof Error?error.message:'关联失败，请重试'});}
+        }}>
+          <SearchSelect label="提单号" options={departureBills().map(item=>item.bill)} value={billLinkForm.bill}
+            onChange={bill=>setBillLinkForm({bill,error:''})} />
+          <p>起运港：{departurePortText(departureLabel(departureBills().find(item=>item.bill===billLinkForm.bill)?.departure??''))}</p>
+          {billLinkForm.error&&<p role="alert" className="text-red-600">{billLinkForm.error}</p>}
+          <div className="rv-dialog-actions"><button type="button" className="rv-button" onClick={()=>setBillLinkForm(undefined)}>取消</button><button className="rv-button rv-primary">确认关联</button></div>
+        </form>
+      </ReceivableDialog>}
       {activeDetailWaybill && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45">
           <div className="relative h-full w-[calc(100vw-520px)] min-w-[840px] max-w-[1400px] overflow-y-auto bg-[#edf3fb] shadow-2xl">
@@ -2580,6 +2602,7 @@ export default function TableSection({
                   </h2>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button type="button" className="rv-button" onClick={()=>setBillLinkForm({bill:activeDetailWaybill.billOfLadingNo??'',error:''})}>关联提单</button>
                   <button
                     type="button"
                     onClick={() => addToast('详情区块已一键收起/展开', 'info')}

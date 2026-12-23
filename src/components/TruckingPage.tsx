@@ -1,10 +1,12 @@
-import {stationKey} from './freightStations';
+import {stationKey, stations, stationMap} from './freightStations';
+import {departureAirportKey, departureOptions} from './departurePorts';
+import SearchSelect from './SearchSelect';
 import {fillTemplate} from './truckingTemplate';
 import {useState,useMemo,useEffect,useRef} from 'react';
 import {Plus,Download,Upload,FileDown,ChevronDown} from 'lucide-react';
 import {FinanceFilters,FinanceList,downloadFinanceWorkbook,type FilterValues,type FinanceColumn} from './ReceivableList';
 import {ReceivableDialog} from './ReceivableDetailsDrawer';
-import {commit,historyRules,headers,regions,warehousesFor,ports,storage,priceTitle,type Rule,type Input} from './trucking';
+import {commit,historyRules,headers,importHeaders,regions,warehousesFor,storage,priceTitle,type Rule,type Input} from './trucking';
 
 const date=(t:number)=>new Date(t).toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'});
 
@@ -27,27 +29,29 @@ async function read(file:File):Promise<Input[]>{
  }
  const sheet=book.worksheets[0];
  if(!sheet)throw Error(invalid);
- const values=(n:number)=>[1,2,3,4].map(i=>sheet.getRow(n).getCell(i).text.trim());
- if(values(1).some((v,i)=>v!==headers[i])||sheet.actualColumnCount>4)throw Error('第 1 行 · 列名错误，请使用标准模板：'+headers.join('、'));
+ const legacy=sheet.getRow(1).getCell(1).text.trim()===headers[0];
+ const columns=legacy?headers:importHeaders;
+ const values=(n:number)=>columns.map((_,i)=>sheet.getRow(n).getCell(i+1).text.trim());
+ if(values(1).some((v,i)=>v!==columns[i])||sheet.actualColumnCount>columns.length)throw Error('第 1 行 · 列名错误，请使用标准模板：'+importHeaders.join('、'));
  const inputs:Input[]=[];
  for(let line=2;line<=sheet.rowCount;line++){
- const [region,warehouse,port,price]=values(line);
- if(!region&&!warehouse&&!port&&!price&&!sheet.getRow(line).actualCellCount)continue;
- if(sheet.getRow(line).actualCellCount>4)throw Error('第 '+line+' 行 · 列数错误');
- inputs.push({region,warehouse,port:port.replace(/港$/,''),price,line});
+ const [warehouse,port,price]=values(line).slice(legacy?1:0);
+ if(!warehouse&&!port&&!price&&!sheet.getRow(line).actualCellCount)continue;
+ if(sheet.getRow(line).actualCellCount>columns.length)throw Error('第 '+line+' 行 · 列数错误');
+ inputs.push({warehouse,port,price,line});
  }
  return inputs;
 }
 
-function WarehousePicker({region,chosen,onChange}:{
-  region:string; chosen:string[]; onChange:(next:string[])=>void;
+function WarehousePicker({chosen,onChange}:{
+  chosen:string[]; onChange:(next:string[])=>void;
 }) {
   const [expanded,setExpanded]=useState(false);
+  const [query,setQuery]=useState('');
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
-  useEffect(()=>setExpanded(false),[region]);
-  const options=warehousesFor(region);
-  const caption=chosen.join('、') || (region?'请选择拣货仓库（可多选）':'请先选择区域');
+  const options=warehousesFor('').filter(name=>name.includes(query.trim()));
+  const caption=chosen.join('、') || '请选择拣货仓库（可多选）';
   useEffect(()=>{
     if(!expanded)return;
     const outside=(event:PointerEvent)=>{
@@ -69,16 +73,18 @@ function WarehousePicker({region,chosen,onChange}:{
     <label htmlFor="truck-warehouses"><span className="text-red-500">* </span>拣货仓库</label>
     {chosen.length>0&&<span className="ml-2 text-blue-600 text-xs">已选 {chosen.length} 个</span>}
     <button ref={trigger} type="button" id="truck-warehouses" className="rv-multi-toggle mt-1 disabled:bg-slate-50"
-      style={{height:38}} disabled={!region} aria-expanded={expanded} title={caption} onClick={()=>setExpanded(!expanded)}>
+      style={{height:38}} aria-expanded={expanded} title={caption} onClick={()=>{setQuery('');setExpanded(!expanded)}}>
       <span className={chosen.length?'':'text-slate-400'}>{caption}</span>
       <ChevronDown size={15} className={expanded?'rotate-180':''}/>
     </button>
     {expanded&&<div role="group" aria-label="选择拣货仓库" className="rv-multi-menu w-full" style={{maxHeight:184,padding:0}}
       onClick={event=>event.stopPropagation()}>
+      <input aria-label="搜索拣货仓库" placeholder="搜索拣货仓库" value={query} onChange={event=>setQuery(event.target.value)}
+        className="sticky top-0 h-8 w-full border-b border-[#D9DEE4] bg-white px-3" />
+      {!options.length&&<p className="p-3 text-slate-500">未找到匹配仓库</p>}
       {options.map(w=>{
         const checked=chosen.includes(w);
-        return <label key={w} className="w-full min-h-8" style={{backgroundColor:checked?'#edf4ff':undefined}}
-          onMouseDown={event=>event.preventDefault()}>
+        return <label key={w} className="w-full min-h-8" style={{backgroundColor:checked?'#edf4ff':undefined}}>
           <input type="checkbox" checked={checked}
             onChange={e=>onChange(e.target.checked?[...chosen,w]:chosen.filter(v=>v!==w))}/>
           <span className="flex-1">{w}</span>
@@ -90,7 +96,8 @@ function WarehousePicker({region,chosen,onChange}:{
 
 export default function TruckingPage({addToast}:{addToast:(msg:string,type:'success'|'warning')=>void}){
  const warehouses=warehousesFor('');
- const fields=[{key:'region',label:'区域',options:regions},{key:'warehouse',label:'拣货仓库',options:warehouses,optionsFor:(draft:FilterValues)=>draft.region?warehousesFor(String(draft.region)):warehouses},{key:'port',label:'起运港',options:ports}];
+ const ports=departureOptions();
+ const fields=[{key:'region',label:'区域',options:regions},{key:'warehouse',label:'拣货仓库',searchable:true,options:warehouses,optionsFor:(draft:FilterValues)=>draft.region?warehousesFor(String(draft.region)):warehouses},{key:'port',label:'起运港',searchable:true,options:ports}];
  const [rules,setRules]=useState<Rule[]>([]);
  const [filters,setFilters]=useState<FilterValues>({});
  const [selected,select]=useState<string[]>([]);
@@ -105,7 +112,7 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
  function refresh(){
  try{setRules(historyRules());setFailed(false)}catch{setFailed(true)}
  }
- useEffect(()=>{refresh();const update=(e:StorageEvent)=>{if(e.key===stationKey){show('');setFilters({});select([]);refresh()}else if(e.key===storage||!e.key)refresh()};
+ useEffect(()=>{refresh();const update=(e:StorageEvent)=>{if(e.key===stationKey||e.key===departureAirportKey){show('');setFilters({});select([]);refresh()}else if(e.key===storage||!e.key)refresh()};
  window.addEventListener('storage',update);return ()=>window.removeEventListener('storage',update)},[]);
  const rows=useMemo(()=>Array.from(new Map<string,Rule>(rules.map(r=>[r.id,r])).values()).filter(r=>fields.every(({key})=>!filters[key]||filters[key]===r[key as keyof Rule])).sort((a,b)=>b.time-a.time),[rules,filters]);
  const first=new Map<string,Rule>([...rules].reverse().map(r=>[r.id,r]));
@@ -117,7 +124,9 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
  setBusy(true);fail('');
  try{
  const inputs=mode==='导入'?await read(file!):[...new Set(chosen.length?chosen:[''])].map(warehouse=>({...form,warehouse}));
- await navigator.locks.request(storage,()=>setRules(commit(inputs,target)));
+ const persist=()=>setRules(commit(inputs,target));
+ if(navigator.locks)await navigator.locks.request(storage,persist);
+ else persist();
  show('');select([]);addToast(mode==='导入'?'成功导入 '+inputs.length+' 条配置':'保存成功','success');
  }catch(e){fail(e instanceof Error&&!(e instanceof DOMException)?e.message:'保存失败，请重试')}
  finally{setBusy(false)}
@@ -133,7 +142,8 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
  const text=(r:Rule)=>r.region+' · '+r.warehouse+' → '+r.port+' · '+r.price+' CNY/KG';
  const template=async()=>{
    try{
-     const data=await fillTemplate(await workbook(),regions,warehousesFor,ports,headers);
+     const book=await workbook();
+     const data=await fillTemplate(book,warehousesFor(''),departureOptions(),importHeaders);
      const link=document.createElement('a');
      link.href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
      link.download='拖车费单价配置导入模板.xlsx';
@@ -142,7 +152,9 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
    }catch{addToast('模板生成失败，请重试','warning')}
  };
  if(failed)return <main className="rv-page"><div role="alert">配置查询失败，<button className="rv-link" onClick={refresh}>重新加载</button></div></main>;
- return <main key={JSON.stringify(regions.map(r=>warehousesFor(r)))} className="rv-page rf-page" aria-label="拖车费单价配置">
+ const warehouseDirectory=stationMap(stations());
+ const matchedRegions=[...new Set(chosen.map(warehouse=>warehouseDirectory.get(warehouse)?.region).filter(Boolean))];
+ return <main key={JSON.stringify([warehouses,ports])} className="rv-page rf-page" aria-label="拖车费单价配置">
  <FinanceFilters fields={fields} label="查询拖车费单价" onApply={f=>{refresh();setFilters(f);select([])}}/>
  <FinanceList label="拖车费单价配置列表" rows={rows} columns={columns} selected={selected} onSelect={select} defaultPageSize={50}
  actions={<>
@@ -156,25 +168,16 @@ export default function TruckingPage({addToast}:{addToast:(msg:string,type:'succ
  {logs.map((r,i)=><div key={r.time} className="border-b border-slate-200 py-3"><div className="flex justify-between mb-2"><strong className="text-blue-600">{r.action}</strong><span className="text-slate-500">{r.actor}　{date(r.time)}</span></div>{i>0&&<div className="text-slate-500">修改前　{text(logs[i-1])}</div>}<div>{i>0?'修改后　':''}{text(r)}</div></div>).reverse()}</div>:
  <form onSubmit={e=>{e.preventDefault();save()}} className="text-sm space-y-4">
  {mode==='导入'?<>
- <div className="bg-blue-50 p-3 leading-6 text-slate-600">请先下拉选择区域，再选择对应的拣货仓库和起运港。更换区域后请重新选择仓库。每行一个仓库和一个起运港，单价最多两位小数。已有组合请通过编辑修改。任一行校验失败，整批不导入。<br/><button type="button" className="rv-link" onClick={template}>下载标准模板</button></div>
+ <div className="bg-blue-50 p-3 leading-6 text-slate-600">每行填写拣货仓库、起运港（港口或机场）和拖车费单价，区域由系统按仓库自动匹配。已有组合请通过编辑修改。任一行校验失败，整批不导入。<br/><button type="button" className="rv-link" onClick={template}>下载标准模板</button></div>
  <input aria-label="上传配置" type="file" accept=".xlsx" className="w-full border border-dashed border-blue-300 p-4 rounded file:text-blue-600 file:mr-4" onChange={e=>{setFile(e.target.files?.[0]);fail('')}}/>
  </>:<>
- <label className="block"><span className="text-red-500">* </span>区域
-   <select className="mt-1 block w-full border border-slate-300 rounded p-2" value={form.region} onChange={e=>{
-     const region=e.target.value;
-     choose(current=>current.filter(w=>warehousesFor(region).includes(w)));
-     setForm({...form,region});
-     fail('');
-   }}><option value="">请选择区域</option>{regions.map(r=><option key={r}>{r}</option>)}</select>
- </label>
- <WarehousePicker region={form.region} chosen={chosen} onChange={next=>{choose(next);fail('')}}/>
- <label className="block"><span className="text-red-500">* </span>起运港
-   <select className="mt-1 block w-full border border-slate-300 rounded p-2" value={form.port} onChange={e=>{setForm({...form,port:e.target.value});fail('')}}>
-     <option value="">请选择起运港</option>{ports.map(p=><option key={p}>{p}</option>)}
-   </select>
- </label>
+ {target?<p>拣货仓库：{target.warehouse}</p>:<WarehousePicker chosen={chosen} onChange={next=>{choose(next);fail('')}}/>}
+ <div><span>区域</span><output aria-label="自动匹配区域" className="ml-3">{matchedRegions.join('、')||'选择仓库后自动匹配'}</output></div>
+ {target?<p>起运港：{target.port}</p>:<div><p className="mb-1"><span className="text-red-500">* </span>起运港（港口或机场）</p>
+   <SearchSelect label="起运港" options={ports} value={form.port} onChange={port=>{setForm({...form,port});fail('')}} />
+ </div>}
  <label className="block"><span className="text-red-500">* </span>{priceTitle}<input className="block w-full border border-slate-300 rounded p-2 mt-1" inputMode="decimal" placeholder="请输入非负数，最多保留2位小数" value={form.price} onChange={e=>setForm({...form,price:e.target.value.trim()})}/></label>
- <p className="text-xs text-slate-500">保存后仅对新建运单生效。{target&&'所选仓库将分别与起运港组成配置，未保留的原组合将不再生效。'}</p>
+ <p className="text-xs text-slate-500">保存后仅对新建运单生效。</p>
  </>}
  {error&&<div role="alert" className="whitespace-pre-line text-red-600 text-xs leading-6 max-h-36 overflow-auto">{error}</div>}
  <div className="rv-dialog-actions"><button className="rv-button" type="button" disabled={busy} onClick={()=>show('')}>取消</button><button disabled={busy} className="rv-button rv-primary">{mode==='导入'?'确认导入':'保存'}</button></div>

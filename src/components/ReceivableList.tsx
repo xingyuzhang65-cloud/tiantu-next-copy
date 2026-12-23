@@ -6,6 +6,7 @@ import { createWorkbook } from './overtimeWorkbook';
 import './ReceivableDetailsPage.css';
 import './ReceivableList.css';
 import { matchesInstruction } from './receivableSplitFields';
+import SearchSelect from './SearchSelect';
 
 export type FilterValues = Record<string, string | [string, string]>;
 export interface FinanceField {
@@ -13,6 +14,7 @@ export interface FinanceField {
   label: string;
   options?: string[];
   optionsFor?: (draft: FilterValues) => string[];
+  searchable?: boolean;
   date?: boolean;
   emptyOption?: string;
   placeholder?: string;
@@ -85,6 +87,10 @@ export function FinanceFilters({ label, fields, onApply, collapsedCount = 4, def
           }
           return updated;
         });
+        if (options && field.searchable) return <div className="rv-field" key={field.key}>
+          <span>{field.label}</span>
+          <SearchSelect label={field.label} options={options} value={String(value ?? '')} onChange={change} placeholder={field.emptyOption ?? field.label} />
+        </div>;
         return <label className="rv-field" key={field.key}>
           <span>{field.label}</span>
           {options ? <select value={String(value ?? '')} onChange={event => change(event.target.value)}>

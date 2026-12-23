@@ -10,7 +10,7 @@ import { demoReviewer, feeTotal, feeValue, loadReceivables, localDateTime, recei
 import './ReceivableDetailsPage.css';
 import { ChargeType, ReceivableNumbers } from './ReceivableIdentifiers';
 import { instructionSearchPlaceholder, matchesInstruction, receivableChargeType, receivableIdentifiers, receivableRowKey, splitChargeTypes } from './receivableSplitFields';
-import { DEPARTURE_PORTS, departurePortText } from './departurePorts';
+import { departureOptions, departureLabel, departurePortText } from './departurePorts';
 
 type DateKey = 'pickedAt' | 'orderedAt' | 'reviewedAt';
 type TextKey = Exclude<keyof ReceivableRow, DateKey> | 'keyword' | 'auditStatus' | 'reviewer';
@@ -192,7 +192,7 @@ export default function ReceivableDetailsPage({ addToast, target }: PageProps) {
   });
   const table = useRef<HTMLDivElement>(null);
   const selectAll = useRef<HTMLInputElement>(null);
-  const portOptions = [...new Set([...DEPARTURE_PORTS, ...rows.map(row => row.departurePort).filter(Boolean)])];
+  const portOptions = [...new Set([...departureOptions().map(departureLabel), ...rows.map(row => row.departurePort).filter(Boolean)])];
   const filtered = rows.filter(row => matchesFilters(row, filters) && (!portFilters.length || portFilters.includes(row.departurePort)));
   const inTab = tab === '全部' ? filtered : filtered.filter(row => row.status === tab);
   const pageCount = Math.max(1, Math.ceil(inTab.length / pageSize));

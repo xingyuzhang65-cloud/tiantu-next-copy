@@ -1,5 +1,6 @@
 import { defaultTailFinance, mockInstructionNumber, mockWaybillNumber, receivableRowKey, splitDemoInstructions, splitDemoWaybill, type ReceivableIdentifiers } from './receivableSplitFields';
 import { billedWeight, exampleWaybill, reviewExample, isDiscount, readWorkflow, type Shipment, type Workflow } from './surchargeWorkflow';
+import { billLinks, departureBills, linkedDeparture } from './billDepartureLinks';
 export { localDateTime } from './surchargeWorkflow';
 
 export const receivableStatuses = ['已收货', '已确认', '转运中', '已签收', '退件'] as const;
@@ -310,9 +311,15 @@ export function loadReceivables(): ReceivableRow[] {
     const state = readWorkflow();
     const discounts = new Map(state.applications.filter(r => isDiscount(r) && r.status === '审核通过' && r.application?.fee)
       .map(r => [r.waybillNo, r.application!.fee!]));
-    return linkedHeadWaybillFields(includeDiscounts([...truckingExamples, ...loadSplitPushRows(), ...sampleReceivables], state).map((row) => {
+  const links = billLinks();
+  const bills = departureBills();
+  const unlinkedExample:ReceivableRow = {...truckingExamples[0],mockRowKey:'truck-link',waybillNo:'TT-TRUCK-004',
+    groupNo:'TT-TRUCK-004',billOfLadingNo:'',departurePort:'',orderedAt:'2026-12-08 10:20:00',
+    fees:truckingExamples[0].fees.slice(0,1).map(fee=>({...fee,id:'truck-link-base'}))};
+  return linkedHeadWaybillFields(includeDiscounts([...truckingExamples, unlinkedExample, ...loadSplitPushRows(), ...sampleReceivables], state).map((row) => {
       const changes = saved?.[receivableRowKey(row)];
-      const current = changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
+      const existing = changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
+      const current = row.instructionNo ? existing : {...existing,...linkedDeparture(row.waybillNo,links,bills)};
       const fee = !row.instructionNo && discounts.get(row.waybillNo);
       if (!fee || current.fees.some(f => f.id === fee.id)) return current;
       return { ...current, fees: [...current.fees, fee] };

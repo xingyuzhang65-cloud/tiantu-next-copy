@@ -3,6 +3,10 @@ import { ChevronDown, Download, Plus, RefreshCw, Search, Settings2, Trash2 } fro
 import NiuKuOrderDrawer from './NiuKuOrderDrawer';
 import BillOfLadingExportDialog from './BillOfLadingExportDialog';
 import type { SubmitBillExport } from './useBillExportDownloads';
+import { createDepartureBill, createdDepartureBills } from './billDepartureLinks';
+import { departureOptions, departureLabel } from './departurePorts';
+import { ReceivableDialog } from './ReceivableDetailsDrawer';
+import SearchSelect from './SearchSelect';
 
 type BillRow = {
   container: string;
@@ -20,6 +24,7 @@ type BillRow = {
   fee: string;
   consignee: string;
   ratio: string;
+  departure?: string;
 };
 
 const rows: BillRow[] = [
@@ -52,24 +57,32 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
   const [page, setPage] = useState(1);
   const [pushOpen, setPushOpen] = useState(false);
   const [pushMenuOpen, setPushMenuOpen] = useState(false);
+  const [created, setCreated] = useState(createdDepartureBills);
+  const [draft, setDraft] = useState<{bill:string;container:string;departure:string}>();
+  const [createError, setCreateError] = useState('');
+  const allRows = useMemo<BillRow[]>(()=>[
+    ...created.map(item=>({...item, ref:'', type:item.departure.endsWith('机场')?'空运':'海运',route:'',business:'深圳天图',order:'未挂单',line:departureLabel(item.departure),boxes:0,actual:'0',volume:'0',weight:'0',fee:'0',consignee:'',ratio:'0'})),
+    ...rows,
+  ],[created]);
   const [exportScope, setExportScope] = useState<{ records: BillRow[]; allResults: boolean } | null>(null);
   const closeExport = useCallback(() => setExportScope(null), []);
-  const activeBill = rows.find((row) => selected.includes(row.container)) || rows[0];
+  const rowKey = (row: BillRow) => row.departure ? 'departure:'+row.bill : row.container;
+  const activeBill = allRows.find((row) => selected.includes(rowKey(row))) || allRows[0];
 
-  const filtered = useMemo(() => rows.filter((row) => {
+  const filtered = useMemo(() => allRows.filter((row) => {
     const text = (row.container + row.bill + row.ref + row.consignee).toLowerCase();
     return (!keyword || text.includes(keyword.toLowerCase())) && (!billNo || row.bill.includes(billNo)) && (!containerNo || row.container.includes(containerNo));
-  }), [keyword, billNo, containerNo]);
+  }), [allRows, keyword, billNo, containerNo]);
 
-  const allChecked = filtered.length > 0 && filtered.every((row) => selected.includes(row.container));
-  const toggleAll = () => setSelected(allChecked ? [] : filtered.map((row) => row.container));
+  const allChecked = filtered.length > 0 && filtered.every((row) => selected.includes(rowKey(row)));
+  const toggleAll = () => setSelected(allChecked ? [] : filtered.map(rowKey));
   const toggle = (id: string) => setSelected((value) => value.includes(id) ? value.filter((item) => item !== id) : [...value, id]);
   const notify = (name: string, tone: 'success' | 'info' | 'warning' = 'info') => addToast(selected.length ? name + '已处理 ' + selected.length + ' 条提单' : name + '功能已触发', tone);
 
   function openExport() {
     setPushMenuOpen(false);
     const allResults = selected.length === 0;
-    setExportScope({ records: allResults ? filtered : rows.filter(row => selected.includes(row.container)), allResults });
+    setExportScope({ records: allResults ? filtered : allRows.filter(row => selected.includes(rowKey(row))), allResults });
   }
 
   return (
@@ -93,7 +106,7 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
           <div className="flex min-w-0 items-stretch gap-1 overflow-x-auto">
             {tabs.map(([label, count]) => <button key={label} type="button" onClick={() => { setActiveTab(label); setPage(1); }} className={'relative whitespace-nowrap px-2.5 text-[12px] ' + (activeTab === label ? 'font-semibold text-[#168ff5]' : 'text-[#34404b] hover:text-[#168ff5]')}>{label}({count}){activeTab === label && <span className="absolute bottom-0 left-1.5 right-1.5 h-0.5 bg-[#168ff5]" />}</button>)}
           </div>
-          <button type="button" onClick={() => addToast('提单创建面板已打开', 'info')} className="my-2 flex shrink-0 items-center gap-1 rounded bg-[#0759b6] px-3 text-[12px] font-semibold text-white hover:bg-[#064a97]"><Plus className="h-3.5 w-3.5" />创建</button>
+          <button type="button" onClick={() => {setCreateError('');setDraft({bill:'',container:'',departure:''});}} className="my-2 flex shrink-0 items-center gap-1 rounded bg-[#0759b6] px-3 text-[12px] font-semibold text-white hover:bg-[#064a97]"><Plus className="h-3.5 w-3.5" />创建</button>
         </div>
 
         <div className="relative z-20 flex shrink-0 items-center gap-2 overflow-visible border-b border-[#eef1f3] px-2.5 py-2">
@@ -120,8 +133,8 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
             </tr></thead>
             <tbody>{filtered.map((row, index) => {
               const cells = [row.container, row.bill, '否', row.type, row.route, '否', '-', row.business, row.order, row.line, String(row.boxes), row.actual, row.volume, row.weight, row.fee, row.consignee || '-', row.ratio, '-', '-', '-', '未订阅'];
-              return <tr key={row.container} className={'h-11 hover:bg-[#f3f8fe] ' + (index % 2 ? 'bg-[#fbfcfd]' : 'bg-white')}>
-                <td className="border border-[#edf0f2] px-2 text-center"><input type="checkbox" checked={selected.includes(row.container)} onChange={() => toggle(row.container)} className="h-3.5 w-3.5 accent-[#0759b6]" /></td>
+              return <tr key={rowKey(row)} className={'h-11 hover:bg-[#f3f8fe] ' + (index % 2 ? 'bg-[#fbfcfd]' : 'bg-white')}>
+                <td className="border border-[#edf0f2] px-2 text-center"><input type="checkbox" checked={selected.includes(rowKey(row))} onChange={() => toggle(rowKey(row))} className="h-3.5 w-3.5 accent-[#0759b6]" /></td>
                 {cells.map((cell, cellIndex) => <td key={cellIndex} className="border border-[#edf0f2] px-2 text-center align-middle">{cellIndex === 1 ? <><span>{row.bill}</span><br /><span className="text-[10px]">参考号：{row.ref}</span></> : cell}</td>)}
               </tr>;
             })}</tbody>
@@ -140,6 +153,22 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
         </div>
       </section>
       <NiuKuOrderDrawer open={pushOpen} bill={activeBill.bill} container={activeBill.container} onClose={() => setPushOpen(false)} addToast={addToast} />
+      {draft && <ReceivableDialog title="创建提单" onClose={()=>setDraft(undefined)}>
+        <form className="space-y-4 text-sm" onSubmit={event=>{
+          event.preventDefault();
+          try {
+            setCreated(createDepartureBill(draft,rows.map(row=>row.bill)));
+            setDraft(undefined);
+            addToast('提单已创建','success');
+          } catch (error) { setCreateError(error instanceof Error?error.message:'保存失败，请重试'); }
+        }}>
+          <label className="block">提单号<input required maxLength={60} className="ml-2 h-8 rounded-lg border border-[#D9DEE4] px-2" value={draft.bill} onChange={event=>setDraft({...draft,bill:event.target.value})}/></label>
+          <label className="block">柜号<input maxLength={60} className="ml-2 h-8 rounded-lg border border-[#D9DEE4] px-2" value={draft.container} onChange={event=>setDraft({...draft,container:event.target.value})}/></label>
+          <div><p className="mb-1">出发地点（港口或机场）</p><SearchSelect label="出发地点" options={departureOptions()} value={draft.departure} onChange={departure=>setDraft({...draft,departure})}/></div>
+          {createError&&<p role="alert" className="text-red-600">{createError}</p>}
+          <div className="rv-dialog-actions"><button type="button" className="rv-button" onClick={()=>setDraft(undefined)}>取消</button><button className="rv-button rv-primary">保存</button></div>
+        </form>
+      </ReceivableDialog>}
       <BillOfLadingExportDialog
         open={exportScope !== null}
         records={exportScope?.records ?? []}
