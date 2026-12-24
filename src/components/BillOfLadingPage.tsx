@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download, Plus, RefreshCw, Search, Settings2, Trash2 } from 'lucide-react';
 import NiuKuOrderDrawer from './NiuKuOrderDrawer';
+import JiaYouOrderDrawer, { type JiaYouBill } from './JiaYouOrderDrawer';
 import BillOfLadingExportDialog from './BillOfLadingExportDialog';
 import type { SubmitBillExport } from './useBillExportDownloads';
 import { createDepartureBill, createdDepartureBills } from './billDepartureLinks';
@@ -8,18 +9,13 @@ import { departureOptions, departureLabel } from './departurePorts';
 import { ReceivableDialog } from './ReceivableDetailsDrawer';
 import SearchSelect from './SearchSelect';
 
-type BillRow = {
-  container: string;
-  bill: string;
+type BillRow = JiaYouBill & {
   ref: string;
   type: string;
   route: string;
   business: string;
   order: string;
   line: string;
-  boxes: number;
-  actual: string;
-  volume: string;
   weight: string;
   fee: string;
   consignee: string;
@@ -40,6 +36,7 @@ const rows: BillRow[] = [
   { container: 'CSGU7616215', bill: 'ZIMUXIA8587062', ref: 'TTCH#762-芝加哥', type: '海运', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 美国芝加哥', boxes: 802, actual: '11505.8', volume: '74.26', weight: '12310.36', fee: '12838', consignee: 'Swift River Trading LTD', ratio: '154' },
   { container: 'GCXU5077939', bill: 'ZIMUXIA8587062', ref: 'TTNY#1560-纽约', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '厦门 - 纽约', boxes: 1048, actual: '11752.49', volume: '73.652', weight: '12197.47', fee: '11954.8', consignee: 'GO TRADING LTD', ratio: '159' },
   { container: 'TGBU6246548', bill: '646719860', ref: 'TTHOU#367-COSCO', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 美国休斯顿', boxes: 902, actual: '10626.71', volume: '74.162', weight: '12294.33', fee: '12531.4', consignee: 'Swift River Trading LTD', ratio: '143' },
+  { container: 'TGBU8604358', bill: 'COSU9511956230', ref: 'TT-MOCK-CA', type: '海运', route: '加线', business: '深圳天图', order: '未挂单', line: '盐田 - 温哥华', boxes: 882, actual: '13070.15', volume: '74.42', weight: '12340.14', fee: '15276', consignee: '', ratio: '175', containerType: '40HC', carrierCode: 'COSCO', destPort: '温哥华 VAN' },
 ];
 
 const tabs = [['待订舱', 6693], ['已订舱', 2486], ['已出发', 13039], ['已到站', 252], ['已清关', 49], ['已完成', 2261], ['已作废', 4], ['全部', 24784]] as const;
@@ -57,6 +54,12 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
   const [page, setPage] = useState(1);
   const [pushOpen, setPushOpen] = useState(false);
   const [pushMenuOpen, setPushMenuOpen] = useState(false);
+  const [jiaYouBill, setJiaYouBill] = useState<BillRow>();
+  const pushMenuButton = useRef<HTMLButtonElement>(null);
+  const closeJiaYou = useCallback(() => {
+    setJiaYouBill(undefined);
+    requestAnimationFrame(() => pushMenuButton.current?.focus());
+  }, []);
   const [created, setCreated] = useState(createdDepartureBills);
   const [draft, setDraft] = useState<{bill:string;container:string;departure:string}>();
   const [createError, setCreateError] = useState('');
@@ -83,6 +86,20 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
     setPushMenuOpen(false);
     const allResults = selected.length === 0;
     setExportScope({ records: allResults ? filtered : allRows.filter(row => selected.includes(rowKey(row))), allResults });
+  }
+
+  function openJiaYou() {
+    setPushMenuOpen(false);
+    if (selected.length !== 1) {
+      addToast('请勾选一条提单进行佳邮国际下单', 'warning');
+      return;
+    }
+    const row = allRows.find(item => rowKey(item) === selected[0]);
+    if (row?.type !== '海运') {
+      addToast('佳邮国际下单仅支持海运提单', 'warning');
+      return;
+    }
+    setJiaYouBill(row);
   }
 
   return (
@@ -116,10 +133,11 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
           <button type="button" onClick={() => notify('作废', 'warning')} className="rounded bg-[#df3e3e] px-3 py-1.5 font-semibold text-white">作废</button>
           <button type="button" onClick={openExport} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white"><Download className="h-3.5 w-3.5" />导出<ChevronDown className="h-3 w-3" /></button>
           <div className="relative shrink-0">
-            <button type="button" onClick={() => setPushMenuOpen((value) => !value)} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white hover:bg-[#064a97]">推送下单<ChevronDown className="h-3 w-3" /></button>
+            <button ref={pushMenuButton} type="button" onClick={() => setPushMenuOpen((value) => !value)} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white hover:bg-[#064a97]">推送下单<ChevronDown className="h-3 w-3" /></button>
             {pushMenuOpen && <div className="absolute left-0 top-full z-50 mt-1 w-36 overflow-hidden rounded border border-slate-200 bg-white py-1 text-[12px] shadow-xl">
               <button type="button" onClick={() => { notify('晓运平台下单'); setPushMenuOpen(false); }} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">晓运平台下单</button>
               <button type="button" onClick={() => { setPushOpen(true); setPushMenuOpen(false); }} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">纽酷平台下单</button>
+              <button type="button" onClick={openJiaYou} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">佳邮国际下单</button>
             </div>}
           </div>
           <button type="button" onClick={() => addToast('字段配置已打开', 'info')} className="ml-auto rounded bg-[#0759b6] p-1.5 text-white"><Settings2 className="h-3.5 w-3.5" /></button>
@@ -153,6 +171,7 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
         </div>
       </section>
       <NiuKuOrderDrawer open={pushOpen} bill={activeBill.bill} container={activeBill.container} onClose={() => setPushOpen(false)} addToast={addToast} />
+      {jiaYouBill && <JiaYouOrderDrawer bill={jiaYouBill} onClose={closeJiaYou} />}
       {draft && <ReceivableDialog title="创建提单" onClose={()=>setDraft(undefined)}>
         <form className="space-y-4 text-sm" onSubmit={event=>{
           event.preventDefault();
