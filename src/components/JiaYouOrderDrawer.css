@@ -43,7 +43,6 @@
 #jy .steps{display:flex;align-items:center;justify-content:space-between;gap:3px;border-radius:3px;border:1px solid #e2e7ee;padding:0 8px;height:30px}
 #jy .steps b{display:inline-flex;align-items:center;gap:3px;font-weight:400;white-space:nowrap}
 #jy .steps svg{color:#3979bd;width:13px;height:13px}
-#jy .wide{grid-column:span 2}
 #jy .counter{position:absolute;right:8px;top:6px;color:#8292a7;font-size:11px}
 #jy #remark{padding-right:62px}
 #jy .more{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px 22px;border-top:1px dashed #dbe3ed;padding-top:11px}
@@ -66,6 +65,7 @@
 #jy .stack{display:grid;gap:4px}
 #jy .inline{display:flex;align-items:center;gap:4px;min-width:0}
 #jy .inline span{flex:none;width:38px;font-size:11px;color:#596c81;position:relative;padding-left:7px}
+#jy .inline:has(input[data-key=remark]) span{width:auto;white-space:nowrap}
 #jy .metric span{width:36px}
 #jy .metric input{text-align:right;padding-right:7px}
 #jy .addr{display:grid;grid-template-columns:1fr .9fr 1fr;gap:4px}
@@ -112,8 +112,7 @@
 #jy .review .drawer{width:62%}
 #jy .review .form{grid-template-columns:repeat(2,minmax(0,1fr))}
 #jy .review .more{grid-template-columns:repeat(2,minmax(0,1fr))}
-#jy .review .wide{grid-column:span 1}
-@container (max-width:960px){#jy .form,#jy .more{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px}#jy .wide{grid-column:span 1}#jy .tips,#jy .demo{display:none}}
+@container (max-width:960px){#jy .form,#jy .more{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px}#jy .tips,#jy .demo{display:none}}
 @container (max-width:740px){#jy .form,#jy .more{grid-template-columns:1fr!important}#jy h1{font-size:13px}#jy .head{gap:3px;padding:0 6px}#jy .head button{font-size:11px}#jy .head svg{display:none}#jy .head .icon svg{display:block}#jy .body{padding:5px}#jy section{padding:0 8px}#jy footer{gap:4px;flex-wrap:wrap}#jy .bar{gap:4px;flex-wrap:wrap}#jy .muted{display:none}}
 #jy .mask{background:#07122579}
 #jy button.primary:hover,#jy button.primary:focus{color:white}
@@ -132,9 +131,15 @@
 #jy .head .link{font-size:12px}
 #jy .head .icon:focus-visible,#jy button:focus-visible{outline:2px solid #4d94dc;outline-offset:1px}
 #jy .field.opField{display:flex;align-items:center;min-width:0;gap:5px;font-size:12px}
-#jy .opSet{height:30px;display:flex;justify-content:space-between;align-items:center;gap:2px;border:1px solid #d5dde7;border-radius:3px;padding:0 7px}
-#jy .opSet:focus-within{border-color:#3686d6;outline:none}
-#jy .opSet label{display:flex;align-items:center;gap:3px;white-space:nowrap;cursor:pointer}
+#jy button.opToggle{width:100%;justify-content:space-between;padding:0 8px;text-align:left}
+#jy .opToggle span{overflow:hidden;text-overflow:ellipsis}
+#jy .opToggle.empty{color:#8290a1}
+#jy .opToggle svg{width:12px;height:12px;color:#798b9d}
+#jy .opToggle[aria-expanded=true]{border-color:#3686d6}
+#jy .opSet{position:absolute;z-index:2;inset:calc(100% + 3px) 0 auto;display:grid;gap:2px;padding:4px;border:1px solid #d5dde7;border-radius:4px;background:#fff;box-shadow:0 4px 12px #152e5022}
+#jy .opSet[hidden]{display:none}
+#jy .opSet label{display:flex;align-items:center;gap:7px;min-height:28px;padding:0 5px;border-radius:3px;white-space:nowrap;cursor:pointer}
+#jy .opSet label:hover,#jy .opSet label:focus-within{background:#e5f0fd;color:#206bcc}
 #jy .opSet input[type=checkbox]{cursor:pointer;appearance:auto;height:13px;width:13px;padding:0;margin:0;accent-color:#0759b6}
 #jy input:disabled{background-color:#f3f5f8;color:#8997a6;border-color:#e4e9ee}
 #jy .field.sourced>span:after,#jy .legend i{content:"";display:inline-block;vertical-align:middle;width:5px;height:5px;background:#5395d6;border-radius:50%;margin-left:4px}
@@ -145,15 +150,10 @@
 #jy .wb input{background:transparent;color:#253d59;font:600 12px Arial,sans-serif;border-color:#e3e9ee;padding:0 4px}
 #jy .wb input:focus{border-color:var(--blue)}
 #jy .form{row-gap:9px}
-#jy .field input[type="datetime-local"]{padding:0 5px}
 #jy .field.sourced>span{font-size:12px}
 #jy .review .dependent{grid-template-columns:repeat(2,minmax(0,1fr))}
 @container(max-width:960px){#jy .dependent{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container(max-width:740px){#jy .dependent{grid-template-columns:1fr!important}#jy .opSet{max-width:300px}}
-#jy .datehint{display:none;position:absolute;left:9px;top:6px;pointer-events:none;color:#8e9bac;font-size:12px}
-#jy input.empty:not(:focus)+.datehint{display:block}
-#jy input[type=date].empty:not(:focus)::-webkit-datetime-edit,#jy input[type=datetime-local].empty:not(:focus)::-webkit-datetime-edit{color:transparent}
-#jy input[type=date].empty:not(:focus),#jy input[type=datetime-local].empty:not(:focus){color:transparent}
+@container(max-width:740px){#jy .dependent{grid-template-columns:1fr!important}}
 #jy .bar .legend{margin-left:6px}
 #jy .placeholder-note{font-size:12px}
 #jy .opSet input:focus:not(:focus-visible){box-shadow:none}

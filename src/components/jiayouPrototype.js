@@ -1,4 +1,10 @@
 // Interactive drawer extracted from the supplied jiayou-oms.html prototype (V1.1).
+import { privateAddress } from './waybillWarehouseCodes';
+
+const warehouseCodes = ['YYZ9', 'XYY1', 'XYY4', 'YHM1', 'VAN01', 'TOR01'];
+const destinations = Object.fromEntries([...warehouseCodes, privateAddress].map(code => [code, code]));
+const needsAddress = code => code === privateAddress;
+
 export function mountJiaYouPrototype(root, initialBill, onClose) {
   const events = new AbortController();
   const listen = (name, handler) => root.addEventListener(name, handler, { signal: events.signal });
@@ -23,15 +29,16 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
   let beforeEmpty;
   let saved=read(stateKey,{}), bill,h,lines,mode,more,pending,dirty,busy,errors,rec,review,editing,anchor;
+  let operationsOpen=false;
   const mapping=(code,wh)=>[...new Set([({'Truck-Amazon-CA':'truck',UPS:'express','UPS-CA':'express'})[code],({TTHWC:'storage',CA01:'single'})[wh]].filter(Boolean))];
   function sample(b){
   const inputs=[
-   ['Truck-Amazon-CA','','YYZ9','安大略省','布兰普顿','L6Y 5Z5','李安','018-555-0101','斯蒂尔斯大道 16 号','FBA9CA001','CA-1001','整票送仓'],
-   ['UPS-CA','','UPS','卑诗省','列治文','V6X 1A1','陈珊','018-555-0102','河滨路 28 号','','CA-1002','已贴面单'],
-   ['Other-CA','TTHWC','温哥华一号仓','卑诗省','温哥华','V5K 0A1','王凯','018-555-0103','港湾路 38 号','','CA-1003','分区存放'],
-   ['Other-CA','CA01','多伦多二号仓','安大略省','多伦多','M5V 2T6','林静','018-555-0104','国王西街 20 号','','CA-1004','按箱唛分拣'],
-   ['Truck-Walmart-CA','','PA/DL-1','安大略省','渥太华','K1A 0A9','赵明','018-555-0105','枫叶街 56 号','','CA-1005','到货前电话联系'],
-   ['UPS','TTHWC','PA/PU-1','魁北克省','蒙特利尔','H2Y 1C6','刘佳','018-555-0106','圣保罗街 68 号','','CA-1006','客户自提']];
+   ['Truck-Amazon-CA','','YYZ9','安大略省','布兰普顿','L6Y 5Z5','李安','018-555-0101','斯蒂尔斯大道 16 号','FBA9CA001','CA-1001','箱唛 A01-A120'],
+   ['UPS-CA','',privateAddress,'卑诗省','列治文','V6X 1A1','陈珊','018-555-0102','河滨路 28 号','','CA-1002',''],
+   ['Other-CA','TTHWC','VAN01','卑诗省','温哥华','V5K 0A1','王凯','018-555-0103','港湾路 38 号','','CA-1003',''],
+   ['Other-CA','CA01','TOR01','安大略省','多伦多','M5V 2T6','林静','018-555-0104','国王西街 20 号','','CA-1004',''],
+   ['Truck-Walmart-CA','',privateAddress,'安大略省','渥太华','K1A 0A9','赵明','018-555-0105','枫叶街 56 号','','CA-1005',''],
+   ['UPS','TTHWC',privateAddress,'魁北克省','蒙特利尔','H2Y 1C6','刘佳','018-555-0106','圣保罗街 68 号','','CA-1006','']];
   const split=(v,p)=>{const a=[.22,.13,.28,.15,.12].map(r=>Math.round(v*r*10**p));a.push(Math.round(v*10**p)-a.reduce((x,y)=>x+y));return a.map(x=>(x/10**p).toFixed(p))};
   const boxes=split(b.boxes,0),wt=split(b.actual,2),vol=split(b.volume,2);
   return inputs.map(([code,wh,destination,provinceState,city,deliveryZip,receiverName,receiverPhone,addressDetail,fbaNo,poNo,remark],i)=>{
@@ -41,9 +48,10 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   }
   function systemData(){
    const ct=bill.containerType==='40HC'?'40HQ':bill.containerType;
+   const mappedType=mode==='missing'||mode==='unknown'?'':containers[ct]||'';
    return {
-     orderType:'',operationSteps:[],loadingType:'',isTransit:'',transitPort:'',ersService:'',ersPayer:'',isf:'',customsTickets:'',
-     customerRefNo:'TT-'+bill.bill,mblNo:bill.bill,containerNo:bill.container||'',containerType:containers[ct]||'',
+     orderType:'',operationSteps:Object.keys(steps),loadingType:'FCL',isTransit:'',transitPort:'',ersService:'',ersPayer:'',customsTickets:'',
+     customerRefNo:'TT-'+bill.bill,mblNo:bill.bill,containerNo:bill.container||'',containerType:mappedType,
      carrier:Object.keys(carriers).find(k=>carriers[k].split(' ')[0]===bill.carrierCode)||'',
      destPort:findValue(ports,bill.destPort),totalBoxCount:bill.boxes?String(bill.boxes):'',
      weight:bill.actual?Number(bill.actual).toFixed(2):'',volume:bill.volume?Number(bill.volume).toFixed(2):'',
@@ -52,13 +60,21 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   }
   function reset(){
    beforeEmpty=null;
+   operationsOpen=false;
+   mode='ok';
    h=systemData();
-   lines=bill.boxes?sample(bill):[];mode='ok';more=false;pending=false;dirty=false;errors={};rec={status:'new',log:[]};
+   lines=bill.boxes?sample(bill):[];more=false;pending=false;dirty=false;errors={};rec={status:'new',log:[]};
   }
   function open(b){
    bill=b;busy=review=editing=false;anchor=1;reset();
    const old=saved[b.bill];if(old){({rec,h,lines}=structuredClone(old));more=!!(h.hblNos||h.bookingNo)}
-   root.innerHTML='<div class="mask"><div role="dialog" aria-modal="true" aria-label="佳邮国际下单" class="drawer"><div class="head"><h1>佳邮国际下单－'+esc(b.bill)+'</h1><span class="demo">模拟环境 · V1.1</span><div class="right row">'+btn('scene',icon('settings')+'模拟场景')+btn('notes',icon('book')+'原型说明')+'<i class="sep"></i>'+btn('close',icon('x'),'icon','aria-label="关闭抽屉"')+'</div></div><div class="body"><section id="forecast"><div class="bar"><div class="title">'+icon('doc')+'预报信息</div>'+btn('more','')+btn('restore','重新带入提单')+'<span class="legend"><i></i>天图带入，可修改</span><div class="row right" id="ops"></div></div><div class="form" id="fields"></div></section><div id="msg" class="notice" aria-live="polite"></div><section class="detail" id="detail"><div class="bar"><div class="title">'+icon('list')+'运单明细</div><span class="sep"></span><div class="tabs" id="tabs"></div><span class="right muted tips">重量单位 KG　体积单位 CBM</span></div><div class="grid"><table><colgroup><col style="width:4%"><col style="width:13%"><col style="width:16%"><col style="width:14%"><col style="width:34%"><col style="width:19%"></colgroup><thead><tr><th>序号</th><th>运单号</th><th><i>*</i> 派送方式</th><th>件数 / 重量 / 体积</th><th><i>*</i> 目的地及收件信息</th><th>其他信息</th></tr></thead><tbody id="rows"></tbody></table></div><footer id="summary"></footer></section></div></div></div>';
+   if(old){
+    for(const row of lines){
+     if(/^PA\/(DL|PU)-/.test(row.destination))row.destination=privateAddress;
+     else if(!Object.hasOwn(destinations,row.destination))row.destination='';
+    }
+   }
+   root.innerHTML='<div class="mask"><div role="dialog" aria-modal="true" aria-label="佳邮国际下单" class="drawer"><div class="head"><h1>佳邮国际下单－'+esc(b.bill)+'</h1><span class="demo">模拟环境 · V1.1</span><div class="right row">'+btn('scene',icon('settings')+'模拟场景')+btn('notes',icon('book')+'原型说明')+'<i class="sep"></i>'+btn('close',icon('x'),'icon','aria-label="关闭抽屉"')+'</div></div><div class="body"><section id="forecast"><div class="bar"><div class="title">'+icon('doc')+'预报信息</div>'+btn('more','')+btn('restore','重新带入提单')+'<span class="legend"><i></i>天图带入，柜型只读</span><div class="row right" id="ops"></div></div><div class="form" id="fields"></div></section><div id="msg" class="notice" aria-live="polite"></div><section class="detail" id="detail"><div class="bar"><div class="title">'+icon('list')+'运单明细</div><span class="sep"></span><div class="tabs" id="tabs"></div><span class="right muted tips">重量单位 KG　体积单位 CBM</span></div><div class="grid"><table><colgroup><col style="width:4%"><col style="width:13%"><col style="width:16%"><col style="width:14%"><col style="width:34%"><col style="width:19%"></colgroup><thead><tr><th>序号</th><th>运单号</th><th><i>*</i> 派送方式</th><th>件数 / 重量 / 体积</th><th><i>*</i> 目的地及收件信息</th><th>其他信息</th></tr></thead><tbody id="rows"></tbody></table></div><footer id="summary"></footer></section></div></div></div>';
    render();q('.drawer').tabIndex=-1;q('.drawer').focus({preventScroll:true})
   };
   const opts=(dict,v,ph)=>'<option value="">'+ph+'</option>'+Object.entries(dict).map(([k,t])=>'<option value="'+k+'" '+(v===k?'selected':'')+'>'+t+'</option>').join('');
@@ -67,48 +83,56 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const destPorts=()=>h.orderType==='US_CA'?{...ports,la:'洛杉矶 LA'}:ports;
   const isSea=()=>h.orderType==='SEA', transit=()=>isSea()&&h.isTransit==='yes',ers=()=>transit()&&h.ersService==='yes';
   function err(id){return errors[id]?' aria-invalid="true" title="'+esc(errors[id])+'"':''}
-  function field(id,label,required=true,dict=null,ph='',ro=false,cl='',type='text'){
-   const v=h[id],off=locked()||busy||ro,dd=mode==='dict'&&[containers,carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
-   const attr=' id="'+id+'" data-key="'+id+'" aria-label="'+label+'" '+err(id)+' class="'+(errors[id]?'error ':'')+(!v?'empty':'')+'" ';
-   const html=id==='customsTickets'&&!customs()?'<input '+attr+' disabled placeholder="未选「清关」">':dict?'<select '+attr+(off||dd?'disabled':'')+'>'+opts(dd?{}:dict,v,dd?'字典不可用':ph||'请选择')+'</select>':'<input '+attr+' type="'+type+'" '+(off?'readonly':'')+' value="'+esc(v)+'" placeholder="'+esc(ph)+'">';
-   const auto=['containerType','destPort','carrier','mblNo','containerNo','totalBoxCount','weight','volume'].includes(id)&&v&&systemData()[id]===v;
-   const dateHint=type==='date'?'请选择离港日期':type==='datetime-local'?(transit()?'请选择中转港到港时间':'请选择到港时间'):'';
-   return '<label class="field '+(auto?'sourced ':'')+cl+'"><span class="'+(required?'req':'')+'">'+label+'</span><div>'+html+(dateHint?'<span class="datehint">'+dateHint+'</span>':'')+(id==='remark'?'<span class="counter">'+v.length+'/500</span>':'')+'</div></label>'
+  function field(id,label,required=true,dict=null,ph=''){
+   const v=h[id],off=locked()||busy||id==='containerType',dd=mode==='dict'&&[carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
+   const attr=' id="'+id+'" data-key="'+id+'" aria-label="'+label+'" '+(required?'aria-required="true" ':'')+err(id)+' class="'+(errors[id]?'error ':'')+(!v?'empty':'')+'" ';
+   const html=dict?'<select '+attr+(off||dd?'disabled':'')+'>'+opts(dd?{}:dict,v,dd?'字典不可用':ph||'请选择')+'</select>':'<input '+attr+' type="text" '+(off?'readonly':'')+' value="'+esc(v)+'" placeholder="'+esc(ph)+'">';
+   const auto=['containerType','destPort','carrier','mblNo','containerNo','totalBoxCount'].includes(id)&&v&&systemData()[id]===v;
+   return '<label class="field'+(auto?' sourced':'')+'"><span class="'+(required?'req':'')+'">'+label+'</span><div>'+html+(id==='remark'?'<span class="counter">'+v.length+'/500</span>':'')+'</div></label>'
   }
   function operations(){
-   const checkboxes=Object.entries(steps).map(([key,name])=>'<label><input type="checkbox" data-step="'+key+'" '+(h.operationSteps.includes(key)?'checked ':'')+(locked()||busy?'disabled':'')+'>'+name+'</label>').join('');
-   return '<div class="field opField"><span class="req">操作类型</span><div tabindex="-1" role="group" aria-label="操作类型" id="operationSteps" class="opSet '+(errors.operationSteps?'error':'')+'" '+err('operationSteps')+'>'+checkboxes+'</div></div>'
+   const disabled=locked()||busy;
+   const selected=h.operationSteps.map(key=>steps[key]).filter(Boolean).join('、');
+   const checkboxes=Object.entries(steps).map(([key,name])=>'<label><input type="checkbox" data-step="'+key+'" '+(h.operationSteps.includes(key)?'checked':'')+'>'+name+'</label>').join('');
+   return '<div class="field opField"><span class="req" id="operationsLabel">操作类型</span><div class="opSelect"><button type="button" id="operationSteps" class="opToggle '+(errors.operationSteps?'error ':'')+(!selected?'empty':'')+'" aria-label="操作类型" aria-controls="operationsOptions" aria-expanded="'+(operationsOpen&&!disabled)+'" data-act="operations" '+err('operationSteps')+(disabled?'disabled':'')+'><span>'+(selected||'请选择操作类型')+'</span>'+icon('down')+'</button><div id="operationsOptions" class="opSet" role="group" aria-labelledby="operationsLabel" '+(operationsOpen&&!disabled?'':'hidden')+'>'+checkboxes+'</div></div></div>'
+  }
+  function setOperationsOpen(open){
+   operationsOpen=open;
+   $('operationSteps')?.setAttribute('aria-expanded',String(open));
+   const options=$('operationsOptions');
+   if(options)options.hidden=!open;
   }
   function form(){
    const us=h.orderType==='US_CA',sea=isSea(),tr=transit();
    q('[data-act=more]').innerHTML=(more?'收起选填':'更多选填')+icon(more?'up':'down');
    q('[data-act=restore]').disabled=busy||locked();
-   const eta=field(tr?'transitEta':'eta',tr?'ETA (中转港)':sea?'ETA (终到港)':'ETA',false,null,'',false,'','datetime-local');
-   const route=sea?field('isTransit','是否中转',true,yn,'请选择是否中转'):us?field('isf','ISF 申请',true,yn,'请选择（仅演示）'):'<span class="placeholder-note">选择订单类型后显示对应的预报字段</span>';
+   const route=sea?field('isTransit','是否中转',true,yn,'请选择是否中转'):'';
    const extra=tr?'<div class="dependent">'+field('transitPort','中转港',true,transits,'请选择中转港')+field('ersService','ERS 服务',true,yn,'是否需要 ERS 服务')+(ers()?field('ersPayer','ERS 付款方',true,payers,'请选择付款方'):'<span class="placeholder-note">'+(h.ersService==='no'?'无需填写 ERS 付款方':'需要 ERS 服务时，请选择付款方。')+'</span>')+'</div>':'';
-   const explain=direct()?'仅选派送、不选拆柜属于整柜直送。当前仅支持拆柜计划，请调整操作类型。':us?'ISF 申请按佳邮页面演示，当前预报接口无对应字段，不随报文提交。':'';
+   const explain=direct()?'仅选派送、不选拆柜属于整柜直送。当前仅支持拆柜计划，请调整操作类型。':'';
    $('fields').innerHTML=
-   field('orderType','订单类型',true,types,'请选择订单类型')+operations()+field('customsTickets','清关票数',customs(),null,'请输入实际票数')+
-   field('loadingType',us?'货物类型':'装柜类型',true,loadings,'请选择')+field('containerNo','柜号',true,null,'请输入柜号')+field('containerType','柜型',true,containers,mode==='unknown'?'未映射，请重新选择':'请选择柜型')+
+   field('orderType','订单类型',true,types,'请选择订单类型')+operations()+(customs()?field('customsTickets','清关票数',true,null,'请输入实际票数'):'')+
+   field('loadingType',us?'货物类型':'装柜类型',true,loadings,'请选择')+field('containerNo','柜号',true,null,'请输入柜号')+field('containerType','柜型',true,null,mode==='unknown'||(bill.containerType&&mode!=='missing')?'柜型未映射':'提单未填写柜型')+
    field('carrier','船司',true,carriers,'请选择船司')+field('mblNo','MBL 提单号',true,null,'请输入提单号')+field('destPort',us?'目的地':'终到港',true,destPorts(),us?'请选择目的地':'请选择终到港')+
-   route+field('etd','ETD',false,null,'',false,'','date')+eta+
-   extra+(explain?'<div class="form-info '+(direct()?'caution':'')+'">'+icon('warn')+explain+'</div>':'')+
-   field('totalBoxCount','总箱数',true,null,'请输入总箱数')+field('volume','体积 (CBM)',us,null,'请输入体积')+field('weight','重量 (KG)',us,null,'请输入重量')+
-   (more?'<div class="more">'+(sea?field('hblNos','HBL 提单号',false,null,'多个单号用逗号分隔'):'')+field('bookingNo','订舱号',false,null,'请输入订舱号')+'<span class="row muted">时间按北京时间（UTC+8）填写</span></div>':'')+
-   field('customerRefNo','客户唯一单号',true,null,'',true)+field('remark','备注',false,null,'请输入备注',false,'wide');
+   route+
+   extra+(explain?'<div class="form-info caution">'+icon('warn')+explain+'</div>':'')+
+   field('totalBoxCount','总箱数',true,null,'请输入总箱数')+
+   (more?'<div class="more">'+(sea?field('hblNos','HBL 提单号',false,null,'多个单号用逗号分隔'):'')+field('bookingNo','订舱号',false,null,'请输入订舱号')+'</div>':'')+
+   field('remark','备注',false,null,'请输入备注');
   }
   const addrKeys={receiverName:'收件人',receiverPhone:'联系电话',provinceState:'省份',city:'城市',addressDetail:'详细地址',deliveryZip:'邮编'};
   function controls(r,i){
-   const pa=r.destination.trim().startsWith('PA/'),k='l'+i+'-',need=pa?'* ':'';
+   const pa=needsAddress(r.destination),k='l'+i+'-';
    function input(key,title,req=false,cl='',ph=title){
    const id=k+key;
    return '<input data-i="'+i+'" data-key="'+key+'" id="'+id+'" aria-label="第'+(i+1)+'行'+title+'" '+err(id)+' '+(frozen()?'readonly':'')+' class="'+cl+(errors[id]?' error':'')+(req?' necessary':'')+'" value="'+esc(r[key])+'" placeholder="'+(req?'* ':'')+esc(ph)+'" '+(errors[id]?'':'title="'+esc(title+(req?'（必填）':'')+' · '+r[key])+'"')+'>'
    }
    const row=(key,title,required=false)=>'<label class="inline"><span class="'+(required?'req':'')+'">'+title+'</span>'+input(key,title,false,'',key==='fbaNo'?'FBA 编号':title)+'</label>';
    const id=k+'deliveryMethod',m=r.deliveryMethod;
+   const destinationId=k+'destination';
+   const destination='<select id="'+destinationId+'" data-i="'+i+'" data-key="destination" aria-label="第'+(i+1)+'行目的地" aria-required="true" '+err(destinationId)+' class="'+(r.destination?'':'empty ')+(errors[destinationId]?'error':'')+'" '+(frozen()?'disabled':'')+'>'+opts(destinations,r.destination,'请选择目的地')+'</select>';
    const status=m?r.manual?'人工选择':'系统带入':r.manual?'已清空':r.hits.length>1?'映射冲突':'未匹配';
    return '<td>'+(i+1)+'</td><td><div class="wb">'+input('waybillNo','运单号')+'</div><div class="source">'+esc(r.code)+(r.wh?'<br>仓库 '+esc(r.wh):'')+'</div></td><td><select id="'+id+'" data-i="'+i+'" data-key="deliveryMethod" aria-label="第'+(i+1)+'行派送方式" '+err(id)+' class="'+(m?'':'empty pendingSelect ')+(errors[id]?'error':'')+'" '+(frozen()||mode==='dict'?'disabled':'')+'>'+opts(mode==='dict'?{}:methods,m,mode==='dict'?'字典不可用':'请选择派送方式')+'</select><div class="status '+(!m?'pending':r.manual?'manual':'')+'">'+status+'</div></td><td><div class="stack metric">'+row('boxCount','件数',true)+row('weight','重量')+row('volume','体积')+'</div></td>'+
-   '<td><div class="addr">'+input('destination','目的地',true,'',({truck:'仓码或 PA/DL-1',pickup:'PA/PU-1',express:'快递公司'})[m]||'目的地')+input('provinceState','省份',pa)+input('city','城市',pa)+input('receiverName','收件人',pa)+input('receiverPhone','联系电话',pa)+input('receiverEmail','邮箱',false,'',m==='pickup'?'建议填写邮箱':'邮箱')+input('addressDetail','详细地址',pa,'span')+input('deliveryZip','邮编',pa)+'</div></td><td><div class="stack">'+row('fbaNo','FBA')+row('poNo','PO#')+row('remark','备注')+'</div></td>'
+   '<td><div class="addr">'+destination+input('provinceState','省份',pa)+input('city','城市',pa)+input('receiverName','收件人',pa)+input('receiverPhone','联系电话',pa)+input('receiverEmail','邮箱',false,'',m==='pickup'?'建议填写邮箱':'邮箱')+input('addressDetail','详细地址',pa,'span')+input('deliveryZip','邮编',pa)+'</div></td><td><div class="stack">'+row('fbaNo','FBA')+row('poNo','PO#')+row('remark','箱唛标签说明')+'</div></td>'
   }
   function summary(){
    const count=lines.filter(r=>!r.deliveryMethod).length;
@@ -148,16 +172,19 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(!Object.hasOwn(dict,h[k]))fail(k,'请选择'+name)
    }
    if(!h.containerNo.trim())fail('containerNo','请补充柜号');
-   if(!containers[h.containerType])fail('containerType',mode==='unknown'?'柜型未映射，请重新选择柜型':'请选择柜型');
+   if(!containers[h.containerType])fail('containerType',mode==='unknown'||(bill.containerType&&mode!=='missing')?'柜型未配置对应关系，请维护后重试':'请补充提单柜型后重新推送');
    if(!h.operationSteps.length||h.operationSteps.some(s=>!steps[s]))fail('operationSteps','请至少勾选一项操作类型');
    if(direct())fail('operationSteps','本次不支持整柜直送，请调整派送或拆柜选项');
    if(!loadings[h.loadingType])fail('loadingType',h.orderType==='US_CA'?'请选择货物类型':'请选择装柜类型');
-   if(h.orderType==='US_CA'&&!yn[h.isf])fail('isf','请选择 ISF 申请（仅页面演示）');
-   if(!h.customerRefNo||h.customerRefNo.length>64)fail('customerRefNo','请核对客户唯一单号，最多 64 个字符');
    if(!h.mblNo.trim())fail('mblNo','请补充提单号');
    if(customs()&&!integer(h.customsTickets))fail('customsTickets','清关票数必须是大于或等于 1 的整数');
    if(!integer(h.totalBoxCount))fail('totalBoxCount','总箱数必须是大于或等于 1 的整数');
-   for(const k of ['weight','volume'])if((h.orderType==='US_CA'&&!h[k])||!decimal(h[k],true))fail(k,(k==='weight'?'重量':'体积')+'请填写有效数值，最多两位小数');
+   const invalidSystemFields=[];
+   if(!h.customerRefNo||h.customerRefNo.length>64)invalidSystemFields.push('客户唯一单号');
+   for(const [key,label] of [['weight','重量'],['volume','体积']]){
+    if((h.orderType==='US_CA'&&!h[key])||!decimal(h[key],true))invalidSystemFields.push(label);
+   }
+   if(invalidSystemFields.length)fail('forecast','提单的'+invalidSystemFields.join('、')+'缺失或格式无效，请核对源提单后重新带入');
    if(h.remark.length>500)fail('remark','预报备注不能超过 500 个字符');
    }
    lines.forEach((r,i)=>{
@@ -166,13 +193,9 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(!r.waybillNo.trim()&&!r.fbaNo.trim())bad('fbaNo','运单号或 FBA 编号至少填写一项');
    if(!integer(r.boxCount))bad('boxCount','件数须为大于或等于 1 的整数');
    for(const a of ['weight','volume'])if(!decimal(r[a]))bad(a,'请填写有效的'+(a==='weight'?'重量':'体积'));
-   if(!d)bad('destination','请填写派送目的地');
-   else if(m==='truck'&&!/^(?:[A-Za-z0-9]{4}|PA\/DL-[1-9]\d*)$/.test(d))bad('destination','卡车派送请填写四位仓码或 PA/DL-1 等');
-   else if(m==='pickup'&&!/^PA\/PU-[1-9]\d*$/.test(d))bad('destination','客户自提请填写 PA/PU-1 等');
-   else if(m==='express'&&(/^(PA\/|TTHWC$|CA01$|[A-Z]{3}\d$)/i.test(d)||!/[A-Za-z\u4e00-\u9fff]/.test(d)))bad('destination','请填写快递公司名称，如 UPS、FedEx');
-   else if(['storage','single'].includes(m)&&r.manual&&d===r.previousDest&&r.previousMethod!==m)bad('destination','请核对并填写实际仓库目的地');
-   if(d.startsWith('PA/'))for(const [key,t] of Object.entries(addrKeys))if(!r[key].trim())bad(key,'PA 地址请补充'+t);
-   for(const [key,max,t] of [['destination',32,'目的地'],['fbaNo',64,'FBA 编号'],['poNo',64,'PO#'],['waybillNo',64,'运单号']])if(r[key].length>max)bad(key,t+' 不能超过 '+max+' 个字符');
+   if(!Object.hasOwn(destinations,d))bad('destination','请选择仓库代码或私人地址');
+   if(needsAddress(d))for(const [key,t] of Object.entries(addrKeys))if(!r[key].trim())bad(key,'私人地址请补充'+t);
+   for(const [key,max,t] of [['fbaNo',64,'FBA 编号'],['poNo',64,'PO#'],['waybillNo',64,'运单号']])if(r[key].length>max)bad(key,t+' 不能超过 '+max+' 个字符');
    if(r.receiverEmail){
    const mails=r.receiverEmail.split(/[;,，；]/).map(x=>x.trim());
    if(mails.length>10||r.receiverEmail.length>512||mails.some(x=>x.length>128||!/^\S+@[^\s@]+\.[^\s@]+$/.test(x)))bad('receiverEmail','请检查邮箱格式。最多 10 个，每个限 128 字符，合计限 512 字符')
@@ -181,7 +204,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    return firstMethod||Object.keys(errors)[0]
   }
   function focusField(id){
-   const el=$(id);if(!el)return;
+   const el=id==='forecast'?q('[data-act=restore]'):$(id);if(!el)return;
    el.scrollIntoView({block:'center',inline:'nearest'});el.focus({preventScroll:true});flash(el.closest('tr')||el.closest('label'))
   }
   function showErrors(id){
@@ -215,9 +238,10 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    return p
   }
   function plan(){
-   return {lines:lines.map(({code,wh,hits,manual,previousDest,previousMethod,...r})=>{
+   return {lines:lines.map(({code,wh,hits,manual,...r})=>{
    for(const k of ['boxCount','weight','volume'])if(r[k])r[k]=Number(r[k]);
    r.destination=r.destination.trim();r.deliveryMethod=methods[r.deliveryMethod];r.waybillNo=r.waybillNo.trim();
+   r.remark=r.remark.trim();
    if(r.receiverEmail)r.receiverEmail=r.receiverEmail.split(/[;,，；]/).map(x=>x.trim()).join('；');
    return Object.fromEntries(Object.entries(r).filter(([k,v])=>v!==''))
    })}
@@ -273,12 +297,12 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   function apply(){
    const val=$('scenario').value||'ok',fill=$('complete').checked;
    if(fill){
-   reset();Object.assign(h,{orderType:'SEA',loadingType:'FCL',operationSteps:Object.keys(steps),containerType:'40HQ',destPort:'van',carrier:'cos',customsTickets:'3',isTransit:'no'});
+   reset();Object.assign(h,{orderType:'SEA',loadingType:'FCL',operationSteps:Object.keys(steps),destPort:'van',carrier:'cos',customsTickets:'3',isTransit:'no'});
    if(lines.length){lines[4].deliveryMethod='truck';lines[5].deliveryMethod='pickup';lines[4].manual=lines[5].manual=true}
    dirty=true
    }
    mode=val;errors={};pending=false;
-   if(mode==='unknown'||mode==='missing')h.containerType='';
+   h.containerType=systemData().containerType;
    if(mode==='empty'){if(lines.length)beforeEmpty=lines;lines=[]}else if(!lines.length&&bill.boxes)lines=beforeEmpty||sample(bill);
    dismiss();render()
   }
@@ -286,15 +310,17 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    modal('推送记录 · 本地模拟','<p>客户唯一单号　'+esc(h.customerRefNo)+'</p><p>OMS 订单号　'+esc(rec.no||'尚未确认')+'</p><hr>'+rec.log.map(l=>'<p>'+esc(l)+'</p>').join('')+'<details><summary style="cursor:pointer;color:#0759b6">查看模拟报文</summary><p class="muted">字典值均为模拟标识，仅演示字段联动及提交范围。</p><pre>'+esc(JSON.stringify({forecast:rec.forecast,unloadingPlan:rec.plan},null,2))+'</pre></details>')
   }
   const notes=[
-   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。不预选操作、装柜类型或是否中转。选择清关后，票数必填且为正整数。只支持整柜，海运含派送不含拆柜属于整柜直送，本期不支持。带蓝点的字段来自模拟提单，均可修改。','forecast'],
-   ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。两种 ETA 分开填写。选否不传中转港、ERS 和付款方。美转加必填重量与体积，支持洛杉矶，不提交海运中转字段。','orderType'],
-   ['派送方式映射','Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送，仓库 TTHWC → 海外存仓，CA01 → 一件代发。第 5 行未匹配，第 6 行冲突，均留空。可分别选卡车派送和客户自提来匹配示例地址。','l4-deliveryMethod'],
-   ['目的地及收件信息','卡车填写四位 FBA 仓码或 PA/DL-1，快递填写快递公司，客户自提填写 PA/PU-1。PA/ 开头需姓名、电话、省、市、详细地址及邮编。自提建议补邮箱。存仓、代发示例为模拟仓名，实际格式待确认。','l5-destination'],
+   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型按字典映射后只读，缺失或未映射时禁止推送。预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
+   ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','orderType'],
+   ['派送方式映射','Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送，仓库 TTHWC → 海外存仓，CA01 → 一件代发。第 5 行未匹配，第 6 行冲突，均留空。可分别选卡车派送和客户自提。','l4-deliveryMethod'],
+   ['目的地及收件信息','所有派送方式共用同一组目的地选项，必选仓库代码或私人地址。切换派送方式时保留已选目的地。选择私人地址时须填写收件人、电话、省份、城市、详细地址和邮编。每行箱唛标签说明选填，留空时不提交。扣货、贴面单在佳邮 OMS 的特殊指令中处理。','l5-destination'],
    ['两阶段推送','可在「模拟场景」填入可推送样例。校验通过后人工确认，先创建预报，再上传整表。部分成功只补传计划，超时先核对结果。推送记录可查看模拟报文。重置仅清除本提单的模拟记录。','ops'],
-   ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 仅客户唯一单号由系统生成并锁定，提交前业务字段允许修改，不回写源数据。④ 按一运单一行，汇总取提单，预计时间选填，时区暂按北京时间。','forecast'],
-   ['待确认 5–8 · 原型暂定','⑤ 美转加的目的地对应 destPort。ISF 申请按截图标必填，「是/否」仅作界面演示，不传给 API，正式选项与接口待确认。⑥ 自提校验完整地址，邮箱演示支持逗号或分号，PA 编号人工录入。⑦ 关闭需确认放弃修改。⑧ 唯一单号按提单模拟，结果存于当前浏览器，重试入口及正式幂等规则待确认。','detail']
+   ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 提交前除柜型外的可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','forecast'],
+   ['待确认 5–8 · 原型暂定','⑤ 美转加的目的地对应 destPort，预报表单隐藏 ISF 申请且无需校验。⑥ 存仓和代发使用模拟仓库代码，正式格式待确认。私人地址校验完整地址，邮箱演示支持逗号或分号。⑦ 关闭需确认放弃修改。⑧ 唯一单号按提单模拟，结果存于当前浏览器，重试入口及正式幂等规则待确认。','detail']
   ];
-  let copy=read(noteKey,notes.map(n=>n[1]));
+  const defaults=notes.map(n=>n[1]);
+  let copy=read(noteKey,defaults);
+  if(copy[3]?.startsWith('目的地与系统运单的仓库代码共用')||copy[3]?.startsWith('先选择派送方式，再选择目的地。'))copy[3]=defaults[3];
   function notesPanel(){
    q('.mask').classList.toggle('review',review);q('.notes')?.remove();
    if(!review)return;
@@ -315,6 +341,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(i!==-1)focusField('l'+i+'-deliveryMethod')
   }
   listen('click',e=>{
+   if(operationsOpen&&!e.target.closest('.opField'))setOperationsOpen(false);
    const t=e.target.closest('button');
    if(!t){
    if(e.target===q('.mask')&&!q('.shade'))close();
@@ -325,6 +352,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const a=t.dataset.act;
    if(busy&&a!=='log')return;
    switch(a){
+   case 'operations':setOperationsOpen(!operationsOpen);break;
    case 'notes':review=!review;editing=false;notesPanel();break;
    case 'edit':editing=true;notesPanel();break;
    case 'save':copy=all('.note textarea').map(t=>t.value);editing=false;notesPanel();$('noteinfo').textContent=save(noteKey,copy)?'说明已保存到当前浏览器':'说明仅保留到本次页面关闭';break;
@@ -339,7 +367,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    case 'discard':dirty=false;close();break;
    case 'cancel':dismiss();break;
    case 'restore':modal('重新带入提单？','将恢复天图提单的柜号、柜型、船司、MBL 提单号、终到港、总箱数、重量和体积。手动选择的操作类型、中转信息和运单明细不变。',btn('cancel','取消','')+btn('restoreConfirmed','确认带入','primary'));break;
-   case 'restoreConfirmed':{const initial=systemData();for(const k of ['containerNo','containerType','carrier','mblNo','destPort','totalBoxCount','weight','volume'])h[k]=initial[k];dirty=true;dismiss();if(Object.keys(errors).length){validate();showErrors()}form();table();break}
+   case 'restoreConfirmed':{const initial=systemData();for(const k of ['containerNo','containerType','carrier','mblNo','destPort','totalBoxCount','weight','volume','customerRefNo'])h[k]=initial[k];dirty=true;dismiss();if(Object.keys(errors).length){validate();showErrors()}form();table();break}
    case 'more':more=!more;form();break;
    case 'all':case 'pending':pending=a==='pending';table();q('.grid').scrollTop=0;break;
    case 'locate':locate();break;
@@ -362,11 +390,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    }
    if(!k)return;
    const obj=i===undefined?h:lines[+i];
-   if(k==='deliveryMethod'&&obj.deliveryMethod&&obj.deliveryMethod!==t.value){
-     obj.previousDest=obj.destination.trim();obj.previousMethod=obj.deliveryMethod;
-   }
    obj[k]=t.value;dirty=true;
-   if(t.type==='date'||t.type==='datetime-local')t.classList.toggle('empty',!t.value);
    const had=Object.keys(errors).length>0;
    delete errors[t.id];t.classList.remove('error');t.removeAttribute('aria-invalid');
    if(i===undefined){
@@ -375,7 +399,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(t.tagName==='SELECT'){
    if(k==='orderType'&&!Object.hasOwn(destPorts(),h.destPort))h.destPort='';
    if(k==='orderType'){
-     h.isTransit='';h.isf='';
+     h.isTransit='';
    }
    if(!transit()){h.transitPort='';h.ersService='';h.transitEta=''}
    if(!ers())h.ersPayer='';
@@ -386,19 +410,20 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(k==='deliveryMethod'){
    obj.manual=true;
    if(had){validate();form()}
-   else {
-     const destKey='l'+i+'-destination';
-     validate();errors=errors[destKey]?{[destKey]:errors[destKey]}:{};
-     if(errors[destKey]){pending=false;showErrors(destKey)}
-   }
    if(pending&&lines.every(r=>r.deliveryMethod))pending=false;
    table();
    }else{
    if(k==='destination'){
-   obj.previousDest=null;
-   const pa=t.value.trim().startsWith('PA/');
+   const pa=needsAddress(t.value);
+   t.classList.toggle('empty',!t.value);
+   if(had)validate();
    for(const [key,name] of Object.entries(addrKeys)){
    const inp=$('l'+i+'-'+key);inp.placeholder=(pa?'* ':'')+name;inp.classList.toggle('necessary',pa)
+   if(had){
+    inp.classList.toggle('error',!!errors[inp.id]);
+    if(errors[inp.id])inp.setAttribute('aria-invalid','true');
+    else inp.removeAttribute('aria-invalid');
+   }
    }
    }
    if(['boxCount','weight','volume'].includes(k))summary()
@@ -410,13 +435,20 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const tip=q('.tips');if(!tip)return;
    const key=t.dataset.key,i=t.dataset.i;
    if(i===undefined){tip.classList.remove('fieldtip');tip.textContent='重量单位 KG　体积单位 CBM';return}
-   const r=lines[+i],pa=r.destination.trim().startsWith('PA/');
-   const hint=key==='destination'?({truck:'四位亚马逊仓码或 PA/DL-1',pickup:'PA/PU-1 等，自提需完整地址',express:'快递公司名称，如 UPS',storage:'按实际仓库填写，格式待确认',single:'按实际仓库填写，格式待确认'})[r.deliveryMethod]||'请先核对派送方式':({weight:'KG',volume:'CBM',receiverEmail:'最多 10 个，模拟支持逗号或分号分隔',deliveryMethod:r.hits.length>1?'派送代码和仓库映射冲突，请手动选择':'请按实际派送方式确认',boxCount:'必填，正整数',remark:'可填写箱唛、快递单号及贴面单情况'})[key]||(key in addrKeys&&pa?'PA 地址必填':'');
+   const r=lines[+i],pa=needsAddress(r.destination);
+   const hint=key==='destination'?'请选择仓库代码或私人地址':({weight:'KG',volume:'CBM',receiverEmail:'最多 10 个，模拟支持逗号或分号分隔',deliveryMethod:r.hits.length>1?'派送代码和仓库映射冲突，请手动选择':'请按实际派送方式确认',boxCount:'必填，正整数',remark:'选填，仅填写箱唛标签说明'})[key]||(key in addrKeys&&pa?'私人地址必填':'');
    tip.classList.add('fieldtip');tip.textContent=t.getAttribute('aria-label')+(hint?' · '+hint:'')
   }
   listen('focusin',e=>rowHint(e.target));
   listen('focusout',()=>{if(q('.drawer'))rowHint(root)});
-  listen('keydown',e=>{if(!root.firstChild||busy)return;if(e.key==='Escape'){e.preventDefault();if(q('.shade'))dismiss();else if(review){review=false;notesPanel()}else close()}});
+  listen('keydown',e=>{
+   if(!root.firstChild||busy||e.key!=='Escape')return;
+   e.preventDefault();
+   if(operationsOpen){setOperationsOpen(false);$('operationSteps').focus();return}
+   if(q('.shade'))dismiss();
+   else if(review){review=false;notesPanel()}
+   else close()
+  });
   open(initialBill);
   return () => { events.abort(); root.replaceChildren(); };
 }

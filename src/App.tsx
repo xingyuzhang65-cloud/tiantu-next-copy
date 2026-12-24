@@ -746,7 +746,7 @@ export default function App() {
         ) : currentTab === '运单时效监控' ? (
           <OvertimeWaybillsPage />
         ) : currentTab === '提单' ? (
-          <BillOfLadingPage addToast={addToast} submitAllExport={billExport.submit} />
+          <BillOfLadingPage addToast={addToast} submitAllExport={billExport.submit} waybills={waybills} />
         ) : currentTab === '快递单' ? (
           <ExpressOrderPage addToast={addToast} uparcelOrders={uparcelExpressOrders} />
         ) : currentTab === '快递账号' ? (

@@ -1,0 +1,26 @@
+.xiaoyun-drawer {
+  position: fixed; inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: none; padding: 0;
+  border: 0; font: 12px/1.5 "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+}
+.xiaoyun-drawer::backdrop { background: rgb(0 0 0 / .45); }
+.xiaoyun-layout { height: 100%; display: flex; flex-direction: column; min-width: 0; background: #fff; }
+.xiaoyun-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 8px; }
+.xiaoyun-inbound { flex: none; padding: 0 16px 16px; }
+.xiaoyun-inbound-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px 18px; padding-top: 5px; align-items: start; }
+.xiaoyun-inbound-grid .niuku-field { grid-template-columns: 100px minmax(0,1fr); }
+.xiaoyun-inbound-grid fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.xiaoyun-error { margin: 0 16px 8px; color: #d93025; }
+.xiaoyun-table-scroll { flex: 1; min-height: 0; overflow: auto; margin: 0 16px 24px; border: 1px solid #e8ebef; }
+.xiaoyun-table { width: 100%; min-width: 1090px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.xiaoyun-table th, .xiaoyun-table td { padding: 6px 10px; border-right: 1px solid #e8ebef; border-bottom: 1px solid #e8ebef; }
+.xiaoyun-table th:last-child, .xiaoyun-table td:last-child { border-right: 0; }
+.xiaoyun-table th { position: sticky; top: 0; z-index: 1; min-height: 32px; text-align: left; font-weight: 600; background: #f4f6f8; color: #344052; }
+.xiaoyun-table td { vertical-align: middle; }
+.xiaoyun-stack { display: grid; gap: 5px; }
+.xiaoyun-inline { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: 4px; }
+.xiaoyun-destination { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+@media (max-width: 760px) {
+  .xiaoyun-inbound-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .xiaoyun-inbound-grid .niuku-field { grid-template-columns: minmax(0,1fr); }
+  .xiaoyun-inbound-grid .niuku-label { text-align: left; }
+}

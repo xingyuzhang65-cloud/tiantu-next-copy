@@ -2,6 +2,8 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download, Plus, RefreshCw, Search, Settings2, Trash2 } from 'lucide-react';
 import NiuKuOrderDrawer from './NiuKuOrderDrawer';
 import JiaYouOrderDrawer, { type JiaYouBill } from './JiaYouOrderDrawer';
+import XiaoYunOrderDrawer from './XiaoYunOrderDrawer';
+import type { Waybill } from '../types';
 import BillOfLadingExportDialog from './BillOfLadingExportDialog';
 import type { SubmitBillExport } from './useBillExportDownloads';
 import { createDepartureBill, createdDepartureBills } from './billDepartureLinks';
@@ -24,27 +26,28 @@ type BillRow = JiaYouBill & {
 };
 
 const rows: BillRow[] = [
-  { container: 'CSGU8040079', bill: '950805741', ref: 'TYT#A1716-COSCO', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 长滩', boxes: 882, actual: '13070.15', volume: '74.422', weight: '12340.14', fee: '15276', consignee: 'PARIER TRADING CO LTD', ratio: '175' },
-  { container: 'MATU2609748', bill: 'MATS5442165000', ref: 'TTS#2094-MATS-正', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '宁波港 - 长滩', boxes: 833, actual: '15329.13', volume: '74.428', weight: '12336.76', fee: '16265', consignee: '', ratio: '205' },
-  { container: 'FFAU1254928', bill: '181DY26D0211068D1', ref: 'TCH#J750-芝加哥', type: '海运', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 美国芝加哥', boxes: 1349, actual: '11818.05', volume: '74.515', weight: '12315.57', fee: '13343.9', consignee: 'Swift River Trading LTD', ratio: '158' },
-  { container: 'CSNU7014578', bill: '8882833200', ref: 'TTZH#465-加拿大', type: '海运', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 卡尔加里', boxes: 841, actual: '12325.13', volume: '75.17', weight: '12467.96', fee: '14005', consignee: 'ORYX TRADING LTD', ratio: '163' },
-  { container: 'ONEU4158515', bill: 'TTSAV#574-萨凡纳', ref: 'TTSAV#574-萨凡纳', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '上海-洋山港 - 萨凡纳', boxes: 1223, actual: '9784.28', volume: '74.67', weight: '12364.46', fee: '12635', consignee: 'AAI TRADING CO LTD', ratio: '131' },
-  { container: 'SMCU1151065', bill: 'TTZH#442-加拿大', ref: 'TTZH#442-加拿大', type: '海运', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 多伦多', boxes: 808, actual: '11369.47', volume: '75.081', weight: '12463.11', fee: '13720', consignee: 'ORYX TRADING LTD', ratio: '151' },
+  { container: 'CSGU8040079', bill: '950805741', ref: 'TYT#A1716-COSCO', type: '海运', containerType: '40HC', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 长滩', boxes: 882, actual: '13070.15', volume: '74.422', weight: '12340.14', fee: '15276', consignee: 'PARIER TRADING CO LTD', ratio: '175' },
+  { container: 'MATU2609748', bill: 'MATS5442165000', ref: 'TTS#2094-MATS-正', type: '海运', containerType: '40GP', route: '美线', business: '深圳天图', order: '未挂单', line: '宁波港 - 长滩', boxes: 833, actual: '15329.13', volume: '74.428', weight: '12336.76', fee: '16265', consignee: '', ratio: '205' },
+  { container: 'FFAU1254928', bill: '181DY26D0211068D1', ref: 'TCH#J750-芝加哥', type: '海运', containerType: '20GP', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 美国芝加哥', boxes: 1349, actual: '11818.05', volume: '74.515', weight: '12315.57', fee: '13343.9', consignee: 'Swift River Trading LTD', ratio: '158' },
+  { container: 'CSNU7014578', bill: '8882833200', ref: 'TTZH#465-加拿大', type: '海运', containerType: '40HC', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 卡尔加里', boxes: 841, actual: '12325.13', volume: '75.17', weight: '12467.96', fee: '14005', consignee: 'ORYX TRADING LTD', ratio: '163' },
+  { container: 'ONEU4158515', bill: 'TTSAV#574-萨凡纳', ref: 'TTSAV#574-萨凡纳', type: '海运', containerType: '40GP', route: '美线', business: '深圳天图', order: '未挂单', line: '上海-洋山港 - 萨凡纳', boxes: 1223, actual: '9784.28', volume: '74.67', weight: '12364.46', fee: '12635', consignee: 'AAI TRADING CO LTD', ratio: '131' },
+  { container: 'SMCU1151065', bill: 'TTZH#442-加拿大', ref: 'TTZH#442-加拿大', type: '海运', containerType: '40HC', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 多伦多', boxes: 808, actual: '11369.47', volume: '75.081', weight: '12463.11', fee: '13720', consignee: 'ORYX TRADING LTD', ratio: '151' },
   { container: '112233', bill: '112233', ref: '9/19美国快铁快线', type: '铁路', route: '-', business: '深圳天图', order: '未挂单', line: '重庆铁路 - 美国', boxes: 0, actual: '0', volume: '0', weight: '0', fee: '0', consignee: '', ratio: '0' },
-  { container: 'WHSU5148432', bill: '025G807148', ref: 'TTNY#1570-纽约', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '蛇口 - 纽约', boxes: 853, actual: '10896.38', volume: '74.53', weight: '12348.21', fee: '14345', consignee: '', ratio: '146' },
-  { container: 'TCNU7887248', bill: '6467769430', ref: 'TTNY#1565-纽约', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 纽约', boxes: 875, actual: '10921.25', volume: '74.459', weight: '12336.74', fee: '13521', consignee: 'GO TRADING LTD', ratio: '146' },
-  { container: 'CSGU7616215', bill: 'ZIMUXIA8587062', ref: 'TTCH#762-芝加哥', type: '海运', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 美国芝加哥', boxes: 802, actual: '11505.8', volume: '74.26', weight: '12310.36', fee: '12838', consignee: 'Swift River Trading LTD', ratio: '154' },
-  { container: 'GCXU5077939', bill: 'ZIMUXIA8587062', ref: 'TTNY#1560-纽约', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '厦门 - 纽约', boxes: 1048, actual: '11752.49', volume: '73.652', weight: '12197.47', fee: '11954.8', consignee: 'GO TRADING LTD', ratio: '159' },
-  { container: 'TGBU6246548', bill: '646719860', ref: 'TTHOU#367-COSCO', type: '海运', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 美国休斯顿', boxes: 902, actual: '10626.71', volume: '74.162', weight: '12294.33', fee: '12531.4', consignee: 'Swift River Trading LTD', ratio: '143' },
+  { container: 'WHSU5148432', bill: '025G807148', ref: 'TTNY#1570-纽约', type: '海运', containerType: '20GP', route: '美线', business: '深圳天图', order: '未挂单', line: '蛇口 - 纽约', boxes: 853, actual: '10896.38', volume: '74.53', weight: '12348.21', fee: '14345', consignee: '', ratio: '146' },
+  { container: 'TCNU7887248', bill: '6467769430', ref: 'TTNY#1565-纽约', type: '海运', containerType: '40GP', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 纽约', boxes: 875, actual: '10921.25', volume: '74.459', weight: '12336.74', fee: '13521', consignee: 'GO TRADING LTD', ratio: '146' },
+  { container: 'CSGU7616215', bill: 'ZIMUXIA8587062', ref: 'TTCH#762-芝加哥', type: '海运', containerType: '40HC', route: '-', business: '深圳天图', order: '未挂单', line: '盐田 - 美国芝加哥', boxes: 802, actual: '11505.8', volume: '74.26', weight: '12310.36', fee: '12838', consignee: 'Swift River Trading LTD', ratio: '154' },
+  { container: 'GCXU5077939', bill: 'ZIMUXIA8587062', ref: 'TTNY#1560-纽约', type: '海运', containerType: '40HC', route: '美线', business: '深圳天图', order: '未挂单', line: '厦门 - 纽约', boxes: 1048, actual: '11752.49', volume: '73.652', weight: '12197.47', fee: '11954.8', consignee: 'GO TRADING LTD', ratio: '159' },
+  { container: 'TGBU6246548', bill: '646719860', ref: 'TTHOU#367-COSCO', type: '海运', containerType: '40GP', route: '美线', business: '深圳天图', order: '未挂单', line: '盐田 - 美国休斯顿', boxes: 902, actual: '10626.71', volume: '74.162', weight: '12294.33', fee: '12531.4', consignee: 'Swift River Trading LTD', ratio: '143' },
   { container: 'TGBU8604358', bill: 'COSU9511956230', ref: 'TT-MOCK-CA', type: '海运', route: '加线', business: '深圳天图', order: '未挂单', line: '盐田 - 温哥华', boxes: 882, actual: '13070.15', volume: '74.42', weight: '12340.14', fee: '15276', consignee: '', ratio: '175', containerType: '40HC', carrierCode: 'COSCO', destPort: '温哥华 VAN' },
 ];
 
 const tabs = [['待订舱', 6693], ['已订舱', 2486], ['已出发', 13039], ['已到站', 252], ['已清关', 49], ['已完成', 2261], ['已作废', 4], ['全部', 24784]] as const;
 const headers = ['柜号', '提单号', '改单', '类型', '线路', '转船', '承运商', '经营单位', '挂单', '航线', '箱数', '实重', '体积', '材重', '收费量', '收货人信息', '体积比', '海运费', '备注', '推送平台', 'POD&ISAI订阅'];
 
-export default function BillOfLadingPage({ addToast, submitAllExport }: {
+export default function BillOfLadingPage({ addToast, submitAllExport, waybills }: {
   addToast: (message: string, type: 'success' | 'info' | 'warning') => void;
   submitAllExport: SubmitBillExport;
+  waybills: Waybill[];
 }) {
   const [keyword, setKeyword] = useState('');
   const [billNo, setBillNo] = useState('');
@@ -53,6 +56,7 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
   const [selected, setSelected] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [pushOpen, setPushOpen] = useState(false);
+  const [xiaoYunBill, setXiaoYunBill] = useState<BillRow>();
   const [pushMenuOpen, setPushMenuOpen] = useState(false);
   const [jiaYouBill, setJiaYouBill] = useState<BillRow>();
   const pushMenuButton = useRef<HTMLButtonElement>(null);
@@ -86,6 +90,15 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
     setPushMenuOpen(false);
     const allResults = selected.length === 0;
     setExportScope({ records: allResults ? filtered : allRows.filter(row => selected.includes(rowKey(row))), allResults });
+  }
+
+  function openXiaoYun() {
+    setPushMenuOpen(false);
+    if (selected.length !== 1) {
+      addToast(selected.length ? '请仅选择一条提单进行晓运下单' : '请先勾选一条提单','warning');
+      return;
+    }
+    setXiaoYunBill(allRows.find(row=>rowKey(row)===selected[0]));
   }
 
   function openJiaYou() {
@@ -135,7 +148,7 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
           <div className="relative shrink-0">
             <button ref={pushMenuButton} type="button" onClick={() => setPushMenuOpen((value) => !value)} className="flex items-center gap-1 rounded bg-[#0759b6] px-3 py-1.5 font-semibold text-white hover:bg-[#064a97]">推送下单<ChevronDown className="h-3 w-3" /></button>
             {pushMenuOpen && <div className="absolute left-0 top-full z-50 mt-1 w-36 overflow-hidden rounded border border-slate-200 bg-white py-1 text-[12px] shadow-xl">
-              <button type="button" onClick={() => { notify('晓运平台下单'); setPushMenuOpen(false); }} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">晓运平台下单</button>
+              <button type="button" onClick={openXiaoYun} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">晓运平台下单</button>
               <button type="button" onClick={() => { setPushOpen(true); setPushMenuOpen(false); }} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">纽酷平台下单</button>
               <button type="button" onClick={openJiaYou} className="flex w-full px-3 py-2 text-left text-slate-700 hover:bg-blue-50 hover:text-[#0759b6]">佳邮国际下单</button>
             </div>}
@@ -172,6 +185,16 @@ export default function BillOfLadingPage({ addToast, submitAllExport }: {
       </section>
       <NiuKuOrderDrawer open={pushOpen} bill={activeBill.bill} container={activeBill.container} onClose={() => setPushOpen(false)} addToast={addToast} />
       {jiaYouBill && <JiaYouOrderDrawer bill={jiaYouBill} onClose={closeJiaYou} />}
+      {xiaoYunBill && <XiaoYunOrderDrawer
+        bill={xiaoYunBill.bill}
+        container={xiaoYunBill.container}
+        waybills={waybills.filter(waybill=>waybill.billOfLadingNo===xiaoYunBill.bill)}
+        onClose={()=>setXiaoYunBill(undefined)}
+        onSubmit={count=>{
+          setXiaoYunBill(undefined);
+          addToast(`已模拟推送 ${count} 条运单`,'success');
+        }}
+      />}
       {draft && <ReceivableDialog title="创建提单" onClose={()=>setDraft(undefined)}>
         <form className="space-y-4 text-sm" onSubmit={event=>{
           event.preventDefault();

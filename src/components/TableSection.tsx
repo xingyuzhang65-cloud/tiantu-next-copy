@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Waybill, SearchParams, OrderType, WaybillAttachment, WaybillChangeLog, OverseasInterceptRequest } from '../types';
 import WaybillPickingEditor from './WaybillPickingEditor';
+import { privateAddress, waybillWarehouseCodes } from './waybillWarehouseCodes';
 import { billedWeight, halfCommission, useMode, useWorkflow, waybillFlags } from './surchargeWorkflow';
 import { departureOptions, departureLabel, departurePortText } from './departurePorts';
 import { departureBills, linkDepartureBill } from './billDepartureLinks';
@@ -1138,7 +1139,7 @@ export default function TableSection({
   const getState = (waybill: Waybill) => waybill.state || (waybill.country === '美国' ? 'NY' : '-');
   const getPhone = (waybill: Waybill) => waybill.phone || '9177503147';
   const getAddress1 = (waybill: Waybill) => waybill.address1 || (waybill.country === '美国' ? '2406 169th Street' : 'Warehouse receiving address');
-  const getWarehouseCode = (waybill: Waybill) => waybill.warehouseCode || '私人地址';
+  const getWarehouseCode = (waybill: Waybill) => waybill.warehouseCode || privateAddress;
 
   const getSystemLabelShipments = (): SystemLabelShipment[] => selectedPrintWaybills.map(waybill => ({
     orderNo: waybill.id,
@@ -4142,10 +4143,7 @@ export default function TableSection({
                         onChange={(e) => updateTextDraft('warehouseCode', e.target.value)}
                         className={fieldClass}
                       >
-                        <option value="私人地址">私人地址</option>
-                        <option value="塘厦仓">塘厦仓</option>
-                        <option value="广州仓">广州仓</option>
-                        <option value="义乌仓">义乌仓</option>
+                        {waybillWarehouseCodes.map(code => <option key={code} value={code}>{code}</option>)}
                       </select>
                     </label>
                     <label className="flex items-center gap-3">
