@@ -75,11 +75,11 @@
 #jy .source{color:#697b91;font:11px/17px Arial,sans-serif;overflow-wrap:anywhere}
 #jy .status{display:flex;align-items:center;gap:5px;color:#52738e;margin-top:7px;font-size:11px}
 #jy .status:before{content:"";width:6px;height:6px;border-radius:50%;background:#6499c9}
-#jy .pending{color:#b45f00}
-#jy .pending:before{background:#ef9a25}
+#jy .unselected{color:var(--red)}
+#jy .unselected:before{background:var(--red)}
 #jy .manual{color:#168160}
 #jy .manual:before{background:#1eae82}
-#jy .pendingSelect{border-color:#edb868;background-color:#fffbf3;color:#a96005!important}
+#jy .unselectedSelect{border-color:var(--red);background-color:#fff6f5;color:var(--red)!important}
 #jy footer{min-height:42px;font-size:12px;color:#526479;gap:18px;flex:none}
 #jy footer strong{color:#20354d;font-weight:600;margin:0 3px}
 #jy .error{border-color:var(--red)!important;background-color:#fff6f5!important}

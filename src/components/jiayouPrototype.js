@@ -30,7 +30,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   function read(k,f){try{return JSON.parse(localStorage.getItem(k))||f}catch{return f}}
   function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
   let beforeEmpty;
-  let saved=read(stateKey,{}), bill,h,lines,mode,more,pending,dirty,busy,errors,rec,review,editing,anchor;
+  let saved=read(stateKey,{}), bill,h,lines,mode,more,dirty,busy,errors,rec,review,editing,anchor;
   let operationsOpen=false;
   const mapping=(code,wh)=>[...new Set([({'Truck-Amazon-CA':'truck',UPS:'express','UPS-CA':'express'})[code],({TTHWC:'storage',CA01:'single'})[wh]].filter(Boolean))];
   function sample(b){
@@ -64,7 +64,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    operationsOpen=false;
    mode='ok';
    h=systemData();
-   lines=bill.boxes?sample(bill):[];more=false;pending=false;dirty=false;errors={};rec={status:'new',log:[]};
+   lines=bill.boxes?sample(bill):[];more=false;dirty=false;errors={};rec={status:'new',log:[]};
   }
   function open(b){
    bill=b;busy=review=editing=false;anchor=1;reset();
@@ -75,7 +75,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
      else if(!Object.hasOwn(destinations,row.destination))row.destination='';
     }
    }
-   root.innerHTML='<div class="mask"><div role="dialog" aria-modal="true" aria-label="佳邮国际下单" class="drawer"><div class="head"><h1>佳邮国际下单－'+esc(b.bill)+'</h1><span class="demo">模拟环境 · V1.1</span><div class="right row">'+btn('scene',icon('settings')+'模拟场景')+btn('notes',icon('book')+'原型说明')+'<i class="sep"></i>'+btn('close',icon('x'),'icon','aria-label="关闭抽屉"')+'</div></div><div class="body"><section id="forecast"><div class="bar"><div class="title">'+icon('doc')+'预报信息</div>'+btn('more','')+btn('restore','重新带入提单')+'<span class="legend"><i></i>天图带入，柜型只读</span><div class="row right" id="ops"></div></div><div class="form" id="fields"></div></section><div id="msg" class="notice" aria-live="polite"></div><section class="detail" id="detail"><div class="bar"><div class="title">'+icon('list')+'运单明细</div><span class="sep"></span><div class="tabs" id="tabs"></div><span class="right muted tips">重量单位 KG　体积单位 CBM</span></div><div class="grid"><table><colgroup><col style="width:4%"><col style="width:13%"><col style="width:16%"><col style="width:14%"><col style="width:34%"><col style="width:19%"></colgroup><thead><tr><th>序号</th><th>运单号</th><th><i>*</i> 派送方式</th><th>件数 / 重量 / 体积</th><th><i>*</i> 目的地及收件信息</th><th>其他信息</th></tr></thead><tbody id="rows"></tbody></table></div><footer id="summary"></footer></section></div></div></div>';
+   root.innerHTML='<div class="mask"><div role="dialog" aria-modal="true" aria-label="佳邮国际下单" class="drawer"><div class="head"><h1>佳邮国际下单－'+esc(b.bill)+'</h1><span class="demo">模拟环境 · V1.1</span><div class="right row">'+btn('scene',icon('settings')+'模拟场景')+btn('notes',icon('book')+'原型说明')+'<i class="sep"></i>'+btn('close',icon('x'),'icon','aria-label="关闭抽屉"')+'</div></div><div class="body"><section id="forecast"><div class="bar"><div class="title">'+icon('doc')+'预报信息</div>'+btn('more','')+btn('restore','重新带入提单')+'<span class="legend"><i></i>天图带入，可修改</span><div class="row right" id="ops"></div></div><div class="form" id="fields"></div></section><div id="msg" class="notice" aria-live="polite"></div><section class="detail" id="detail"><div class="bar"><div class="title">'+icon('list')+'运单明细</div><span class="sep"></span><div class="tabs" id="tabs"></div><span class="right muted tips">重量单位 KG　体积单位 CBM</span></div><div class="grid"><table><colgroup><col style="width:4%"><col style="width:13%"><col style="width:16%"><col style="width:14%"><col style="width:34%"><col style="width:19%"></colgroup><thead><tr><th>序号</th><th>运单号</th><th><i>*</i> 派送方式</th><th>件数 / 重量 / 体积</th><th><i>*</i> 目的地及收件信息</th><th>其他信息</th></tr></thead><tbody id="rows"></tbody></table></div><footer id="summary"></footer></section></div></div></div>';
    render();q('.drawer').tabIndex=-1;q('.drawer').focus({preventScroll:true})
   };
   const opts=(dict,v,ph)=>'<option value="">'+ph+'</option>'+Object.entries(dict).map(([k,t])=>'<option value="'+k+'" '+(v===k?'selected':'')+'>'+t+'</option>').join('');
@@ -132,17 +132,17 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const destinationId=k+'destination';
    const destination='<select id="'+destinationId+'" data-i="'+i+'" data-key="destination" aria-label="第'+(i+1)+'行目的地" aria-required="true" '+err(destinationId)+' class="'+(r.destination?'':'empty ')+(errors[destinationId]?'error':'')+'" '+(frozen()?'disabled':'')+'>'+opts(destinations,r.destination,'请选择目的地')+'</select>';
    const status=m?r.manual?'人工选择':'系统带入':r.manual?'已清空':r.hits.length>1?'映射冲突':'未匹配';
-   return '<td>'+(i+1)+'</td><td><div class="wb">'+input('waybillNo','运单号')+'</div><div class="source">'+esc(r.code)+(r.wh?'<br>仓库 '+esc(r.wh):'')+'</div></td><td><select id="'+id+'" data-i="'+i+'" data-key="deliveryMethod" aria-label="第'+(i+1)+'行派送方式" '+err(id)+' class="'+(m?'':'empty pendingSelect ')+(errors[id]?'error':'')+'" '+(frozen()||mode==='dict'?'disabled':'')+'>'+opts(mode==='dict'?{}:methods,m,mode==='dict'?'字典不可用':'请选择派送方式')+'</select><div class="status '+(!m?'pending':r.manual?'manual':'')+'">'+status+'</div></td><td><div class="stack metric">'+row('boxCount','件数',true)+row('weight','重量')+row('volume','体积')+'</div></td>'+
+   return '<td>'+(i+1)+'</td><td><div class="wb">'+input('waybillNo','运单号')+'</div><div class="source">'+esc(r.code)+(r.wh?'<br>仓库 '+esc(r.wh):'')+'</div></td><td><select id="'+id+'" data-i="'+i+'" data-key="deliveryMethod" aria-label="第'+(i+1)+'行派送方式" '+err(id)+' class="'+(m?'':'empty unselectedSelect ')+(errors[id]?'error':'')+'" '+(frozen()||mode==='dict'?'disabled':'')+'>'+opts(mode==='dict'?{}:methods,m,mode==='dict'?'字典不可用':'请选择派送方式')+'</select><div class="status '+(!m?'unselected':r.manual?'manual':'')+'">'+status+'</div></td><td><div class="stack metric">'+row('boxCount','件数',true)+row('weight','重量')+row('volume','体积')+'</div></td>'+
    '<td><div class="addr">'+destination+input('provinceState','省份',pa)+input('city','城市',pa)+input('receiverName','收件人',pa)+input('receiverPhone','联系电话',pa)+input('receiverEmail','邮箱',false,'',m==='pickup'?'建议填写邮箱':'邮箱')+input('addressDetail','详细地址',pa,'span')+input('deliveryZip','邮编',pa)+'</div></td><td><div class="stack">'+row('fbaNo','FBA')+row('poNo','PO#')+row('remark','箱唛标签说明')+'</div></td>'
   }
   function summary(){
    const count=lines.filter(r=>!r.deliveryMethod).length;
-   $('tabs').innerHTML=btn('all','全部 ('+lines.length+')',pending?'':'on')+btn('pending','待选择 <b>('+count+')</b>',pending?'on':'');
+   $('tabs').innerHTML=btn('all','全部 ('+lines.length+')','on');
    const sum=(k,n)=>lines.reduce((t,r)=>t+(Number(r[k])||0),0).toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:Math.max(n,3)});
    $('summary').innerHTML='<span>合计 <strong>'+lines.length+'</strong> 票运单</span><span class="sep"></span><span><strong>'+sum('boxCount',0)+'</strong> 件</span><span><strong>'+sum('weight',2)+'</strong> KG</span><span><strong>'+sum('volume',2)+'</strong> CBM</span><span class="right"></span>'+(count?btn('locate',icon('pin')+'定位待选运单'):'<span class="status manual" style="margin:0">派送方式已选齐</span>');
   }
   function table(){
-   $('rows').innerHTML=lines.map((r,i)=>pending&&r.deliveryMethod?'':'<tr id="tr'+i+'">'+controls(r,i)+'</tr>').join('')||'<tr><td class="emptyrow" colspan="6">'+(pending?'所有派送方式均已选择':'当前提单无可推送运单')+'</td></tr>';
+   $('rows').innerHTML=lines.map((r,i)=>'<tr id="tr'+i+'">'+controls(r,i)+'</tr>').join('')||'<tr><td class="emptyrow" colspan="6">当前提单无可推送运单</td></tr>';
    summary()
   }
   function ops(){
@@ -221,7 +221,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(!lines.length)return notify('当前提单无可推送运单');
    let id=validate();
    if(['unknown','missing'].includes(mode)&&errors.containerType)id='containerType';
-   if(id){pending=false;form();table();showErrors(id);focusField(id);return}
+   if(id){form();table();showErrors(id);focusField(id);return}
    const partial=locked();
    modal(partial?'确认补传拆柜计划':'确认推送下单','<p>提单号　<strong>'+esc(h.mblNo)+'</strong></p><p>'+esc(types[h.orderType])+' · '+esc(carriers[h.carrier])+' · '+esc(destPorts()[h.destPort])+'</p><p>操作　'+h.operationSteps.map(k=>steps[k]).join('、')+(customs()?'（清关 '+esc(h.customsTickets)+' 票）':'')+'</p><p>共 '+lines.length+' 条运单明细。</p><p class="muted">'+(partial?'将覆盖订单 '+esc(rec.no)+' 的整份拆柜计划，不会重新创建预报。':'将先创建预报，再上传整份拆柜计划。')+'仅本地模拟，不发送真实订单。</p>',btn('cancel','取消','')+btn('confirm',partial?'确认补传':'确认推送','primary'))
   }
@@ -255,7 +255,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const wait=()=>new Promise(resolve=>setTimeout(resolve,650));
   async function run(check=false){
    if(busy)return;
-   busy=true;pending=false;render();
+   busy=true;render();
    const no='JY-MOCK-'+h.mblNo.replace(/[^A-Za-z0-9]/g,'');
    if(!locked()||check){
    rec.forecast=forecast();
@@ -302,7 +302,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(lines.length){lines[4].deliveryMethod='truck';lines[5].deliveryMethod='pickup';lines[4].manual=lines[5].manual=true}
    dirty=true
    }
-   mode=val;errors={};pending=false;
+   mode=val;errors={};
    h.containerType=systemData().containerType;
    if(mode==='empty'){if(lines.length)beforeEmpty=lines;lines=[]}else if(!lines.length&&bill.boxes)lines=beforeEmpty||sample(bill);
    dismiss();render()
@@ -313,7 +313,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const notes=[
    ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
    ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','orderType'],
-   ['派送方式映射','Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送，仓库 TTHWC → 海外存仓，CA01 → 一件代发。第 5 行未匹配，第 6 行冲突，均留空。可分别选卡车派送和客户自提。','l4-deliveryMethod'],
+   ['派送方式映射','Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送，仓库 TTHWC → 海外存仓，CA01 → 一件代发。第 5 行未匹配，第 6 行冲突，均留空并以红色标示。可分别选卡车派送和客户自提，未选择派送方式时不能推送。','l4-deliveryMethod'],
    ['目的地及收件信息','所有派送方式共用同一组目的地选项，必选仓库代码或私人地址。切换派送方式时保留已选目的地。选择私人地址时须填写收件人、电话、省份、城市、详细地址和邮编。每行箱唛标签说明选填，留空时不提交。扣货、贴面单在佳邮 OMS 的特殊指令中处理。','l5-destination'],
    ['两阶段推送','可在「模拟场景」填入可推送样例。校验通过后人工确认，先创建预报，再上传整表。部分成功只补传计划，超时先核对结果。推送记录可查看模拟报文。重置仅清除本提单的模拟记录。','ops'],
    ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 提交前除客户唯一单号外的可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','forecast'],
@@ -336,7 +336,6 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   }
   function flash(el){if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600)}}
   function jump(n){
-   if(pending){pending=false;table()}
    const el=$(notes[n][2])||$('detail');el.scrollIntoView({block:'center',inline:'nearest'});flash(el);highlight(n)
   }
   function locate(){
@@ -372,13 +371,13 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    case 'restore':modal('重新带入提单？','将恢复天图提单的柜号、柜型、船司、MBL 提单号、终到港、总箱数、重量和体积。手动选择的操作类型、中转信息和运单明细不变。',btn('cancel','取消','')+btn('restoreConfirmed','确认带入','primary'));break;
    case 'restoreConfirmed':{const initial=systemData();for(const k of ['containerNo','containerType','carrier','mblNo','destPort','totalBoxCount','weight','volume','customerRefNo'])h[k]=initial[k];dirty=true;dismiss();if(Object.keys(errors).length){validate();showErrors()}form();table();break}
    case 'more':more=!more;form();break;
-   case 'all':case 'pending':pending=a==='pending';table();q('.grid').scrollTop=0;break;
+   case 'all':table();q('.grid').scrollTop=0;break;
    case 'locate':locate();break;
    case 'submit':highlight(4);submit();break;
    case 'confirm':dismiss();run();break;
    case 'check':run(true);break;
    case 'log':showLog();break;
-   case 'next':{const keys=Object.keys(errors),id=keys[(keys.indexOf(t.dataset.id)+1)%keys.length];pending=false;table();showErrors(id);focusField(id);break}
+   case 'next':{const keys=Object.keys(errors),id=keys[(keys.indexOf(t.dataset.id)+1)%keys.length];table();showErrors(id);focusField(id);break}
    }
   });
   listen('input',e=>{
@@ -413,7 +412,6 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(k==='deliveryMethod'){
    obj.manual=true;
    if(had){validate();form()}
-   if(pending&&lines.every(r=>r.deliveryMethod))pending=false;
    table();
    }else{
    if(k==='destination'){
