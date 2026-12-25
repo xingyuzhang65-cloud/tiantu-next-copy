@@ -19,6 +19,8 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const yn={yes:'是',no:'否'}, types={SEA:'海运预报',US_CA:'美转加预报'},payers={CUSTOMER:'贵方自付',PREPAID_BY_US:'佳邮代付'};
   const transits={Vancouver:'温哥华 Vancouver','Prince Rupert':'鲁珀特港 Prince Rupert',Montreal:'蒙特利尔 Montreal',Halifax:'哈利法克斯 Halifax',Others:'其他 Others'};
   const containers={'20GP':'20GP','40GP':'40GP','40HQ':'40HQ','45HQ':'45HQ'},loadings={FCL:'整柜（FCL）'};
+  // 天图柜型 → 佳邮柜型：一一对应直接映射（天图 45GP 对应佳邮 45HQ；40HC/45HC 为历史写法）
+  const containerMap={'20GP':'20GP','40GP':'40GP','40HQ':'40HQ','40HC':'40HQ','45GP':'45HQ','45HC':'45HQ'};
   const steps={CUSTOMS:'清关',PICKUP:'提柜',DEVANNING:'拆柜',DELIVERY:'派送'};
   const customs=()=>h.operationSteps.includes('CUSTOMS');
   const direct=()=>isSea()&&h.operationSteps.includes('DELIVERY')&&!h.operationSteps.includes('DEVANNING');
@@ -47,8 +49,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   })
   }
   function systemData(){
-   const ct=bill.containerType==='40HC'?'40HQ':bill.containerType;
-   const mappedType=mode==='missing'||mode==='unknown'?'':containers[ct]||'';
+   const mappedType=mode==='missing'||mode==='unknown'?'':containerMap[bill.containerType]||'';
    return {
      orderType:'',operationSteps:Object.keys(steps),loadingType:'FCL',isTransit:'',transitPort:'',ersService:'',ersPayer:'',customsTickets:'',
      customerRefNo:'TT-'+bill.bill,mblNo:bill.bill,containerNo:bill.container||'',containerType:mappedType,
@@ -84,7 +85,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const isSea=()=>h.orderType==='SEA', transit=()=>isSea()&&h.isTransit==='yes',ers=()=>transit()&&h.ersService==='yes';
   function err(id){return errors[id]?' aria-invalid="true" title="'+esc(errors[id])+'"':''}
   function field(id,label,required=true,dict=null,ph=''){
-   const v=h[id],off=locked()||busy||id==='containerType',dd=mode==='dict'&&[carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
+   const v=h[id],off=locked()||busy,dd=mode==='dict'&&[containers,carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
    const attr=' id="'+id+'" data-key="'+id+'" aria-label="'+label+'" '+(required?'aria-required="true" ':'')+err(id)+' class="'+(errors[id]?'error ':'')+(!v?'empty':'')+'" ';
    const html=dict?'<select '+attr+(off||dd?'disabled':'')+'>'+opts(dd?{}:dict,v,dd?'字典不可用':ph||'请选择')+'</select>':'<input '+attr+' type="text" '+(off?'readonly':'')+' value="'+esc(v)+'" placeholder="'+esc(ph)+'">';
    const auto=['containerType','destPort','carrier','mblNo','containerNo','totalBoxCount'].includes(id)&&v&&systemData()[id]===v;
@@ -111,7 +112,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const explain=direct()?'仅选派送、不选拆柜属于整柜直送。当前仅支持拆柜计划，请调整操作类型。':'';
    $('fields').innerHTML=
    field('orderType','订单类型',true,types,'请选择订单类型')+operations()+(customs()?field('customsTickets','清关票数',true,null,'请输入实际票数'):'')+
-   field('loadingType',us?'货物类型':'装柜类型',true,loadings,'请选择')+field('containerNo','柜号',true,null,'请输入柜号')+field('containerType','柜型',true,null,mode==='unknown'||(bill.containerType&&mode!=='missing')?'柜型未映射':'提单未填写柜型')+
+   field('loadingType',us?'货物类型':'装柜类型',true,loadings,'请选择')+field('containerNo','柜号',true,null,'请输入柜号')+field('containerType','柜型',true,containers,'请选择柜型')+
    field('carrier','船司',true,carriers,'请选择船司')+field('mblNo','MBL 提单号',true,null,'请输入提单号')+field('destPort',us?'目的地':'终到港',true,destPorts(),us?'请选择目的地':'请选择终到港')+
    route+
    extra+(explain?'<div class="form-info caution">'+icon('warn')+explain+'</div>':'')+
@@ -172,7 +173,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(!Object.hasOwn(dict,h[k]))fail(k,'请选择'+name)
    }
    if(!h.containerNo.trim())fail('containerNo','请补充柜号');
-   if(!containers[h.containerType])fail('containerType',mode==='unknown'||(bill.containerType&&mode!=='missing')?'柜型未配置对应关系，请维护后重试':'请补充提单柜型后重新推送');
+   if(!containers[h.containerType])fail('containerType',mode==='unknown'?'柜型未映射，请选择柜型':'请选择柜型');
    if(!h.operationSteps.length||h.operationSteps.some(s=>!steps[s]))fail('operationSteps','请至少勾选一项操作类型');
    if(direct())fail('operationSteps','本次不支持整柜直送，请调整派送或拆柜选项');
    if(!loadings[h.loadingType])fail('loadingType',h.orderType==='US_CA'?'请选择货物类型':'请选择装柜类型');
@@ -310,17 +311,19 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    modal('推送记录 · 本地模拟','<p>客户唯一单号　'+esc(h.customerRefNo)+'</p><p>OMS 订单号　'+esc(rec.no||'尚未确认')+'</p><hr>'+rec.log.map(l=>'<p>'+esc(l)+'</p>').join('')+'<details><summary style="cursor:pointer;color:#0759b6">查看模拟报文</summary><p class="muted">字典值均为模拟标识，仅演示字段联动及提交范围。</p><pre>'+esc(JSON.stringify({forecast:rec.forecast,unloadingPlan:rec.plan},null,2))+'</pre></details>')
   }
   const notes=[
-   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型按字典映射后只读，缺失或未映射时禁止推送。预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
+   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
    ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','orderType'],
    ['派送方式映射','Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送，仓库 TTHWC → 海外存仓，CA01 → 一件代发。第 5 行未匹配，第 6 行冲突，均留空。可分别选卡车派送和客户自提。','l4-deliveryMethod'],
    ['目的地及收件信息','所有派送方式共用同一组目的地选项，必选仓库代码或私人地址。切换派送方式时保留已选目的地。选择私人地址时须填写收件人、电话、省份、城市、详细地址和邮编。每行箱唛标签说明选填，留空时不提交。扣货、贴面单在佳邮 OMS 的特殊指令中处理。','l5-destination'],
    ['两阶段推送','可在「模拟场景」填入可推送样例。校验通过后人工确认，先创建预报，再上传整表。部分成功只补传计划，超时先核对结果。推送记录可查看模拟报文。重置仅清除本提单的模拟记录。','ops'],
-   ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 提交前除柜型外的可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','forecast'],
+   ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 提交前除客户唯一单号外的可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','forecast'],
    ['待确认 5–8 · 原型暂定','⑤ 美转加的目的地对应 destPort，预报表单隐藏 ISF 申请且无需校验。⑥ 存仓和代发使用模拟仓库代码，正式格式待确认。私人地址校验完整地址，邮箱演示支持逗号或分号。⑦ 关闭需确认放弃修改。⑧ 唯一单号按提单模拟，结果存于当前浏览器，重试入口及正式幂等规则待确认。','detail']
   ];
   const defaults=notes.map(n=>n[1]);
   let copy=read(noteKey,defaults);
   if(copy[3]?.startsWith('目的地与系统运单的仓库代码共用')||copy[3]?.startsWith('先选择派送方式，再选择目的地。'))copy[3]=defaults[3];
+  if(copy[0]?.includes('柜型按字典映射后只读'))copy[0]=defaults[0];
+  if(copy[5]?.includes('提交前除柜型外'))copy[5]=defaults[5];
   function notesPanel(){
    q('.mask').classList.toggle('review',review);q('.notes')?.remove();
    if(!review)return;
