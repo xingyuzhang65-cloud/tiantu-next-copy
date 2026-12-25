@@ -32,19 +32,21 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   let beforeEmpty;
   let saved=read(stateKey,{}), bill,h,lines,mode,more,dirty,busy,errors,rec,review,editing,anchor;
   let operationsOpen=false;
-  const mapping=(code,wh)=>[...new Set([({'Truck-Amazon-CA':'truck',UPS:'express','UPS-CA':'express'})[code],({TTHWC:'storage',CA01:'single'})[wh]].filter(Boolean))];
+  // 派送方式仅保留两类代码自动映射，不再根据仓库代码 TTHWC / CA01 识别
+  const autoDelivery={'Truck-Amazon-CA':'truck',UPS:'express','UPS-CA':'express'};
+  const mapping=code=>autoDelivery[code]?[autoDelivery[code]]:[];
   function sample(b){
   const inputs=[
    ['Truck-Amazon-CA','','YYZ9','安大略省','布兰普顿','L6Y 5Z5','李安','018-555-0101','斯蒂尔斯大道 16 号','FBA9CA001','CA-1001','箱唛 A01-A120'],
-   ['UPS-CA','',privateAddress,'卑诗省','列治文','V6X 1A1','陈珊','018-555-0102','河滨路 28 号','','CA-1002',''],
-   ['Other-CA','TTHWC','VAN01','卑诗省','温哥华','V5K 0A1','王凯','018-555-0103','港湾路 38 号','','CA-1003',''],
-   ['Other-CA','CA01','TOR01','安大略省','多伦多','M5V 2T6','林静','018-555-0104','国王西街 20 号','','CA-1004',''],
-   ['Truck-Walmart-CA','',privateAddress,'安大略省','渥太华','K1A 0A9','赵明','018-555-0105','枫叶街 56 号','','CA-1005',''],
-   ['UPS','TTHWC',privateAddress,'魁北克省','蒙特利尔','H2Y 1C6','刘佳','018-555-0106','圣保罗街 68 号','','CA-1006','']];
+   ['UPS','',privateAddress,'卑诗省','列治文','V6X 1A1','陈珊','018-555-0102','河滨路 28 号','','CA-1002',''],
+   ['UPS-CA','','VAN01','卑诗省','温哥华','V5K 0A1','王凯','018-555-0103','港湾路 38 号','','CA-1003',''],
+   ['Truck-Other-CA','','TOR01','安大略省','多伦多','M5V 2T6','林静','018-555-0104','国王西街 20 号','','CA-1004',''],
+   ['Other-CA','',privateAddress,'安大略省','渥太华','K1A 0A9','赵明','018-555-0105','枫叶街 56 号','','CA-1005',''],
+   ['Truck-Walmart-CA','',privateAddress,'魁北克省','蒙特利尔','H2Y 1C6','刘佳','018-555-0106','圣保罗街 68 号','','CA-1006','']];
   const split=(v,p)=>{const a=[.22,.13,.28,.15,.12].map(r=>Math.round(v*r*10**p));a.push(Math.round(v*10**p)-a.reduce((x,y)=>x+y));return a.map(x=>(x/10**p).toFixed(p))};
   const boxes=split(b.boxes,0),wt=split(b.actual,2),vol=split(b.volume,2);
   return inputs.map(([code,wh,destination,provinceState,city,deliveryZip,receiverName,receiverPhone,addressDetail,fbaNo,poNo,remark],i)=>{
-   const hits=mapping(code,wh);
+   const hits=mapping(code);
    return {code,wh,hits,manual:false,waybillNo:'TT-MOCK-00'+(i+1),deliveryMethod:hits.length===1?hits[0]:'',boxCount:boxes[i],weight:wt[i],volume:vol[i],destination,provinceState,city,deliveryZip,receiverName,receiverPhone,addressDetail,receiverEmail:i===5?'liu@demo.ca':'',fbaNo,poNo,remark}
   })
   }
@@ -87,9 +89,9 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   function field(id,label,required=true,dict=null,ph=''){
    const v=h[id],off=locked()||busy,dd=mode==='dict'&&[containers,carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
    const attr=' id="'+id+'" data-key="'+id+'" aria-label="'+label+'" '+(required?'aria-required="true" ':'')+err(id)+' class="'+(errors[id]?'error ':'')+(!v?'empty':'')+'" ';
-   const html=dict?'<select '+attr+(off||dd?'disabled':'')+'>'+opts(dd?{}:dict,v,dd?'字典不可用':ph||'请选择')+'</select>':'<input '+attr+' type="text" '+(off?'readonly':'')+' value="'+esc(v)+'" placeholder="'+esc(ph)+'">';
+   const html=dict?'<select '+attr+(off||dd?'disabled':'')+'>'+opts(dd?{}:dict,v,dd?'字典不可用':ph||'请选择')+'</select>':id==='remark'?'<textarea '+attr+(off?'readonly':'')+' rows="3" placeholder="'+esc(ph)+'">'+esc(v)+'</textarea>':'<input '+attr+' type="text" '+(off?'readonly':'')+' value="'+esc(v)+'" placeholder="'+esc(ph)+'">';
    const auto=['containerType','destPort','carrier','mblNo','containerNo','totalBoxCount'].includes(id)&&v&&systemData()[id]===v;
-   return '<label class="field'+(auto?' sourced':'')+'"><span class="'+(required?'req':'')+'">'+label+'</span><div>'+html+(id==='remark'?'<span class="counter">'+v.length+'/500</span>':'')+'</div></label>'
+   return '<label class="field'+(id==='remark'?' remarkField':'')+(auto?' sourced':'')+'"><span class="'+(required?'req':'')+'">'+label+'</span><div>'+html+(id==='remark'?'<span class="counter">'+v.length+'/500</span>':'')+'</div></label>'
   }
   function operations(){
    const disabled=locked()||busy;
@@ -131,7 +133,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const id=k+'deliveryMethod',m=r.deliveryMethod;
    const destinationId=k+'destination';
    const destination='<select id="'+destinationId+'" data-i="'+i+'" data-key="destination" aria-label="第'+(i+1)+'行目的地" aria-required="true" '+err(destinationId)+' class="'+(r.destination?'':'empty ')+(errors[destinationId]?'error':'')+'" '+(frozen()?'disabled':'')+'>'+opts(destinations,r.destination,'请选择目的地')+'</select>';
-   const status=m?r.manual?'人工选择':'系统带入':r.manual?'已清空':r.hits.length>1?'映射冲突':'未匹配';
+   const status=m?r.manual?'人工选择':'系统带入':r.manual?'已清空':'未匹配';
    return '<td>'+(i+1)+'</td><td><div class="wb">'+input('waybillNo','运单号')+'</div><div class="source">'+esc(r.code)+(r.wh?'<br>仓库 '+esc(r.wh):'')+'</div></td><td><select id="'+id+'" data-i="'+i+'" data-key="deliveryMethod" aria-label="第'+(i+1)+'行派送方式" '+err(id)+' class="'+(m?'':'empty unselectedSelect ')+(errors[id]?'error':'')+'" '+(frozen()||mode==='dict'?'disabled':'')+'>'+opts(mode==='dict'?{}:methods,m,mode==='dict'?'字典不可用':'请选择派送方式')+'</select><div class="status '+(!m?'unselected':r.manual?'manual':'')+'">'+status+'</div></td><td><div class="stack metric">'+row('boxCount','件数',true)+row('weight','重量')+row('volume','体积')+'</div></td>'+
    '<td><div class="addr">'+destination+input('provinceState','省份',pa)+input('city','城市',pa)+input('receiverName','收件人',pa)+input('receiverPhone','联系电话',pa)+input('receiverEmail','邮箱',false,'',m==='pickup'?'建议填写邮箱':'邮箱')+input('addressDetail','详细地址',pa,'span')+input('deliveryZip','邮编',pa)+'</div></td><td><div class="stack">'+row('fbaNo','FBA')+row('poNo','PO#')+row('remark','箱唛标签说明')+'</div></td>'
   }
@@ -299,7 +301,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const val=$('scenario').value||'ok',fill=$('complete').checked;
    if(fill){
    reset();Object.assign(h,{orderType:'SEA',loadingType:'FCL',operationSteps:Object.keys(steps),destPort:'van',carrier:'cos',customsTickets:'3',isTransit:'no'});
-   if(lines.length){lines[4].deliveryMethod='truck';lines[5].deliveryMethod='pickup';lines[4].manual=lines[5].manual=true}
+   if(lines.length)for(const i of [3,4,5])if(lines[i]&&!lines[i].deliveryMethod){lines[i].deliveryMethod=i===5?'pickup':'truck';lines[i].manual=true}
    dirty=true
    }
    mode=val;errors={};
@@ -311,9 +313,9 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    modal('推送记录 · 本地模拟','<p>客户唯一单号　'+esc(h.customerRefNo)+'</p><p>OMS 订单号　'+esc(rec.no||'尚未确认')+'</p><hr>'+rec.log.map(l=>'<p>'+esc(l)+'</p>').join('')+'<details><summary style="cursor:pointer;color:#0759b6">查看模拟报文</summary><p class="muted">字典值均为模拟标识，仅演示字段联动及提交范围。</p><pre>'+esc(JSON.stringify({forecast:rec.forecast,unloadingPlan:rec.plan},null,2))+'</pre></details>')
   }
   const notes=[
-   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
+   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。备注为多行文本框，区域加大并支持上下滚动查看完整内容，内容随预报备注推送；字符上限暂按 500，最终以接口确认为准。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
    ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','orderType'],
-   ['派送方式映射','Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送，仓库 TTHWC → 海外存仓，CA01 → 一件代发。第 5 行未匹配，第 6 行冲突，均留空并以红色标示。可分别选卡车派送和客户自提，未选择派送方式时不能推送。','l4-deliveryMethod'],
+   ['派送方式映射','仅保留两类自动映射：Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送；不再根据仓库代码 TTHWC、CA01 识别海外存仓及一件代发。第 4–6 行（Truck-Other-CA、Other-CA、Truck-Walmart-CA）未匹配，留空并以红色标示，由客服手动选择；未选择派送方式时不能推送。','l4-deliveryMethod'],
    ['目的地及收件信息','所有派送方式共用同一组目的地选项，必选仓库代码或私人地址。切换派送方式时保留已选目的地。选择私人地址时须填写收件人、电话、省份、城市、详细地址和邮编。每行箱唛标签说明选填，留空时不提交。扣货、贴面单在佳邮 OMS 的特殊指令中处理。','l5-destination'],
    ['两阶段推送','可在「模拟场景」填入可推送样例。校验通过后人工确认，先创建预报，再上传整表。部分成功只补传计划，超时先核对结果。推送记录可查看模拟报文。重置仅清除本提单的模拟记录。','ops'],
    ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 提交前除客户唯一单号外的可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','forecast'],
@@ -323,6 +325,8 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   let copy=read(noteKey,defaults);
   if(copy[3]?.startsWith('目的地与系统运单的仓库代码共用')||copy[3]?.startsWith('先选择派送方式，再选择目的地。'))copy[3]=defaults[3];
   if(copy[0]?.includes('柜型按字典映射后只读'))copy[0]=defaults[0];
+  if(copy[0]?.includes('预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送')&&!copy[0].includes('备注为多行文本框'))copy[0]=defaults[0];
+  if(copy[2]?.includes('仓库 TTHWC → 海外存仓'))copy[2]=defaults[2];
   if(copy[5]?.includes('提交前除柜型外'))copy[5]=defaults[5];
   function notesPanel(){
    q('.mask').classList.toggle('review',review);q('.notes')?.remove();
@@ -437,7 +441,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const key=t.dataset.key,i=t.dataset.i;
    if(i===undefined){tip.classList.remove('fieldtip');tip.textContent='重量单位 KG　体积单位 CBM';return}
    const r=lines[+i],pa=needsAddress(r.destination);
-   const hint=key==='destination'?'请选择仓库代码或私人地址':({weight:'KG',volume:'CBM',receiverEmail:'最多 10 个，模拟支持逗号或分号分隔',deliveryMethod:r.hits.length>1?'派送代码和仓库映射冲突，请手动选择':'请按实际派送方式确认',boxCount:'必填，正整数',remark:'选填，仅填写箱唛标签说明'})[key]||(key in addrKeys&&pa?'私人地址必填':'');
+   const hint=key==='destination'?'请选择仓库代码或私人地址':({weight:'KG',volume:'CBM',receiverEmail:'最多 10 个，模拟支持逗号或分号分隔',deliveryMethod:'请按实际派送方式确认，未匹配需手动选择',boxCount:'必填，正整数',remark:'选填，仅填写箱唛标签说明'})[key]||(key in addrKeys&&pa?'私人地址必填':'');
    tip.classList.add('fieldtip');tip.textContent=t.getAttribute('aria-label')+(hint?' · '+hint:'')
   }
   listen('focusin',e=>rowHint(e.target));
