@@ -313,7 +313,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    modal('推送记录 · 本地模拟','<p>客户唯一单号　'+esc(h.customerRefNo)+'</p><p>OMS 订单号　'+esc(rec.no||'尚未确认')+'</p><hr>'+rec.log.map(l=>'<p>'+esc(l)+'</p>').join('')+'<details><summary style="cursor:pointer;color:#0759b6">查看模拟报文</summary><p class="muted">字典值均为模拟标识，仅演示字段联动及提交范围。</p><pre>'+esc(JSON.stringify({forecast:rec.forecast,unloadingPlan:rec.plan},null,2))+'</pre></details>')
   }
   const notes=[
-   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。备注为多行文本框，区域加大并支持上下滚动查看完整内容，内容随预报备注推送；字符上限暂按 500，最终以接口确认为准。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
+   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。备注为多行文本框，支持上下滚动查看完整内容，内容随预报备注推送；字符上限暂按 500，最终以接口确认为准。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
    ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','orderType'],
    ['派送方式映射','仅保留两类自动映射：Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送；不再根据仓库代码 TTHWC、CA01 识别海外存仓及一件代发。第 4–6 行（Truck-Other-CA、Other-CA、Truck-Walmart-CA）未匹配，留空并以红色标示，由客服手动选择；未选择派送方式时不能推送。','l4-deliveryMethod'],
    ['目的地及收件信息','所有派送方式共用同一组目的地选项，必选仓库代码或私人地址。切换派送方式时保留已选目的地。选择私人地址时须填写收件人、电话、省份、城市、详细地址和邮编。每行箱唛标签说明选填，留空时不提交。扣货、贴面单在佳邮 OMS 的特殊指令中处理。','l5-destination'],
@@ -326,6 +326,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   if(copy[3]?.startsWith('目的地与系统运单的仓库代码共用')||copy[3]?.startsWith('先选择派送方式，再选择目的地。'))copy[3]=defaults[3];
   if(copy[0]?.includes('柜型按字典映射后只读'))copy[0]=defaults[0];
   if(copy[0]?.includes('预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送')&&!copy[0].includes('备注为多行文本框'))copy[0]=defaults[0];
+  if(copy[0]?.includes('区域加大并支持上下滚动'))copy[0]=defaults[0];
   if(copy[2]?.includes('仓库 TTHWC → 海外存仓'))copy[2]=defaults[2];
   if(copy[5]?.includes('提交前除柜型外'))copy[5]=defaults[5];
   function notesPanel(){
