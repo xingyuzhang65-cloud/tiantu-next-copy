@@ -26,7 +26,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const direct=()=>isSea()&&h.operationSteps.includes('DELIVERY')&&!h.operationSteps.includes('DEVANNING');
   const findValue=(dict,value)=>Object.keys(dict).find(k=>dict[k]===value)||'';
   const scenarios={ok:'两阶段成功',fail:'拆柜计划首次失败',forecast:'预报失败（422）',timeout:'预报超时，待核对',duplicate:'重复提单（409）',state:'计划状态受限（409）',token:'认证过期（401）',deny:'权限或白名单受限（403）',missing:'柜型为空',unknown:'柜型未映射',empty:'无关联运单',dict:'字典获取失败'};
-  const stateKey='jy-demo-oms-v11', noteKey='jy-notes-v11';
+  const stateKey='jy-demo-oms-v11', noteKey='jy-notes-v11-us-ca-totals';
   function read(k,f){try{return JSON.parse(localStorage.getItem(k))||f}catch{return f}}
   function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
   let beforeEmpty;
@@ -53,7 +53,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   function systemData(){
    const mappedType=mode==='missing'||mode==='unknown'?'':containerMap[bill.containerType]||'';
    return {
-     orderType:'',operationSteps:Object.keys(steps),loadingType:'FCL',isTransit:'',transitPort:'',ersService:'',ersPayer:'',customsTickets:'',
+     orderType:'SEA',operationSteps:Object.keys(steps),loadingType:'FCL',isTransit:'',transitPort:'',ersService:'',ersPayer:'',customsTickets:'',
      customerRefNo:'TT-'+bill.bill,mblNo:bill.bill,containerNo:bill.container||'',containerType:mappedType,
      carrier:Object.keys(carriers).find(k=>carriers[k].split(' ')[0]===bill.carrierCode)||'',
      destPort:findValue(ports,bill.destPort),totalBoxCount:bill.boxes?String(bill.boxes):'',
@@ -87,10 +87,10 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   const isSea=()=>h.orderType==='SEA', transit=()=>isSea()&&h.isTransit==='yes',ers=()=>transit()&&h.ersService==='yes';
   function err(id){return errors[id]?' aria-invalid="true" title="'+esc(errors[id])+'"':''}
   function field(id,label,required=true,dict=null,ph=''){
-   const v=h[id],off=locked()||busy,dd=mode==='dict'&&[containers,carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
+   const v=h[id],off=locked()||busy||id==='weight'||id==='volume',dd=mode==='dict'&&[containers,carriers,transits,loadings].includes(dict)||mode==='dict'&&id==='destPort';
    const attr=' id="'+id+'" data-key="'+id+'" aria-label="'+label+'" '+(required?'aria-required="true" ':'')+err(id)+' class="'+(errors[id]?'error ':'')+(!v?'empty':'')+'" ';
    const html=dict?'<select '+attr+(off||dd?'disabled':'')+'>'+opts(dd?{}:dict,v,dd?'字典不可用':ph||'请选择')+'</select>':id==='remark'?'<textarea '+attr+(off?'readonly':'')+' rows="3" placeholder="'+esc(ph)+'">'+esc(v)+'</textarea>':'<input '+attr+' type="text" '+(off?'readonly':'')+' value="'+esc(v)+'" placeholder="'+esc(ph)+'">';
-   const auto=['containerType','destPort','carrier','mblNo','containerNo','totalBoxCount'].includes(id)&&v&&systemData()[id]===v;
+   const auto=['containerType','destPort','carrier','mblNo','containerNo','totalBoxCount','weight','volume'].includes(id)&&v&&systemData()[id]===v;
    return '<label class="field'+(id==='remark'?' remarkField':'')+(auto?' sourced':'')+'"><span class="'+(required?'req':'')+'">'+label+'</span><div>'+html+(id==='remark'?'<span class="counter">'+v.length+'/500</span>':'')+'</div></label>'
   }
   function operations(){
@@ -119,6 +119,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    route+
    extra+(explain?'<div class="form-info caution">'+icon('warn')+explain+'</div>':'')+
    field('totalBoxCount','总箱数',true,null,'请输入总箱数')+
+   (us?field('volume','总体积（CBM）',true,null,'提单未带入')+field('weight','总重量（KG）',true,null,'提单未带入'):'')+
    (more?'<div class="more">'+(sea?field('hblNos','HBL 提单号',false,null,'多个单号用逗号分隔'):'')+field('bookingNo','订舱号',false,null,'请输入订舱号')+'</div>':'')+
    field('remark','备注',false,null,'请输入备注');
   }
@@ -127,7 +128,8 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const pa=needsAddress(r.destination),k='l'+i+'-';
    function input(key,title,req=false,cl='',ph=title){
    const id=k+key;
-   return '<input data-i="'+i+'" data-key="'+key+'" id="'+id+'" aria-label="第'+(i+1)+'行'+title+'" '+err(id)+' '+(frozen()?'readonly':'')+' class="'+cl+(errors[id]?' error':'')+(req?' necessary':'')+'" value="'+esc(r[key])+'" placeholder="'+(req?'* ':'')+esc(ph)+'" '+(errors[id]?'':'title="'+esc(title+(req?'（必填）':'')+' · '+r[key])+'"')+'>'
+   const readOnly=key==='waybillNo'||frozen();
+   return '<input data-i="'+i+'" data-key="'+key+'" id="'+id+'" aria-label="第'+(i+1)+'行'+title+'" '+err(id)+' '+(readOnly?'readonly':'')+' class="'+cl+(errors[id]?' error':'')+(req?' necessary':'')+'" value="'+esc(r[key])+'" placeholder="'+(req?'* ':'')+esc(ph)+'" '+(errors[id]?'':'title="'+esc(title+(req?'（必填）':'')+' · '+r[key])+'"')+'>'
    }
    const row=(key,title,required=false)=>'<label class="inline"><span class="'+(required?'req':'')+'">'+title+'</span>'+input(key,title,false,'',key==='fbaNo'?'FBA 编号':title)+'</label>';
    const id=k+'deliveryMethod',m=r.deliveryMethod;
@@ -184,8 +186,9 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(!integer(h.totalBoxCount))fail('totalBoxCount','总箱数必须是大于或等于 1 的整数');
    const invalidSystemFields=[];
    if(!h.customerRefNo||h.customerRefNo.length>64)invalidSystemFields.push('客户唯一单号');
-   for(const [key,label] of [['weight','重量'],['volume','体积']]){
-    if((h.orderType==='US_CA'&&!h[key])||!decimal(h[key],true))invalidSystemFields.push(label);
+   for(const [key,label] of [['weight','总重量'],['volume','总体积']]){
+    if(h.orderType==='US_CA'&&(!h[key]||!decimal(h[key],true)))fail(key,'提单'+label+'缺失或格式无效，请核对源提单后重新带入');
+    else if(!decimal(h[key],true))invalidSystemFields.push(label);
    }
    if(invalidSystemFields.length)fail('forecast','提单的'+invalidSystemFields.join('、')+'缺失或格式无效，请核对源提单后重新带入');
    if(h.remark.length>500)fail('remark','预报备注不能超过 500 个字符');
@@ -225,7 +228,8 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    if(['unknown','missing'].includes(mode)&&errors.containerType)id='containerType';
    if(id){form();table();showErrors(id);focusField(id);return}
    const partial=locked();
-   modal(partial?'确认补传拆柜计划':'确认推送下单','<p>提单号　<strong>'+esc(h.mblNo)+'</strong></p><p>'+esc(types[h.orderType])+' · '+esc(carriers[h.carrier])+' · '+esc(destPorts()[h.destPort])+'</p><p>操作　'+h.operationSteps.map(k=>steps[k]).join('、')+(customs()?'（清关 '+esc(h.customsTickets)+' 票）':'')+'</p><p>共 '+lines.length+' 条运单明细。</p><p class="muted">'+(partial?'将覆盖订单 '+esc(rec.no)+' 的整份拆柜计划，不会重新创建预报。':'将先创建预报，再上传整份拆柜计划。')+'仅本地模拟，不发送真实订单。</p>',btn('cancel','取消','')+btn('confirm',partial?'确认补传':'确认推送','primary'))
+   const totals=!partial&&h.orderType==='US_CA'?'<p>总体积　'+esc(h.volume)+' CBM　　总重量　'+esc(h.weight)+' KG</p>':'';
+   modal(partial?'确认补传拆柜计划':'确认推送下单','<p>提单号　<strong>'+esc(h.mblNo)+'</strong></p><p>'+esc(types[h.orderType])+' · '+esc(carriers[h.carrier])+' · '+esc(destPorts()[h.destPort])+'</p>'+totals+'<p>操作　'+h.operationSteps.map(k=>steps[k]).join('、')+(customs()?'（清关 '+esc(h.customsTickets)+' 票）':'')+'</p><p>共 '+lines.length+' 条运单明细。</p><p class="muted">'+(partial?'将覆盖订单 '+esc(rec.no)+' 的整份拆柜计划，不会重新创建预报。':'将先创建预报，再上传整份拆柜计划。')+'仅本地模拟，不发送真实订单。</p>',btn('cancel','取消','')+btn('confirm',partial?'确认补传':'确认推送','primary'))
   }
   function forecast(){
    const p={customerRefNo:h.customerRefNo,orderType:h.orderType,operationSteps:[...h.operationSteps],loadingType:h.loadingType,containerNo:h.containerNo.trim(),containerType:h.containerType,carrier:carriers[h.carrier],mblNo:h.mblNo.trim(),destPort:destPorts()[h.destPort],totalBoxCount:+h.totalBoxCount};
@@ -261,7 +265,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const no='JY-MOCK-'+h.mblNo.replace(/[^A-Za-z0-9]/g,'');
    if(!locked()||check){
    rec.forecast=forecast();
-   notify(check?'正在按客户唯一单号核对预报…':'1 / 2　正在创建海运预报…','neutral');await wait();
+   notify(check?'正在按客户唯一单号核对预报…':'1 / 2　正在创建'+types[h.orderType]+'…','neutral');await wait();
    if (events.signal.aborted) return;
    if(check){log('按 '+h.customerRefNo+' 核对，已找到原预报');rec.no=no;rec.status='partial';rec.reason='拆柜计划尚未上传';busy=false;persist();return render()}
    if(['forecast','token','deny'].includes(mode)){
@@ -313,22 +317,27 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    modal('推送记录 · 本地模拟','<p>客户唯一单号　'+esc(h.customerRefNo)+'</p><p>OMS 订单号　'+esc(rec.no||'尚未确认')+'</p><hr>'+rec.log.map(l=>'<p>'+esc(l)+'</p>').join('')+'<details><summary style="cursor:pointer;color:#0759b6">查看模拟报文</summary><p class="muted">字典值均为模拟标识，仅演示字段联动及提交范围。</p><pre>'+esc(JSON.stringify({forecast:rec.forecast,unloadingPlan:rec.plan},null,2))+'</pre></details>')
   }
   const notes=[
-   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。预报体积、重量和客户唯一单号隐藏，由系统取值。备注为多行文本框，支持上下滚动查看完整内容，内容随预报备注推送；字符上限暂按 500，最终以接口确认为准。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
-   ['中转与 ERS','海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','orderType'],
+   ['下单入口与预报信息','在提单列表勾选一张海运提单，点击「推送下单 → 佳邮国际下单」。操作类型下拉多选，默认勾选清关、提柜、拆柜、派送。选中清关时显示清关票数，必填且须为正整数。取消清关后隐藏并清空票数，报文不包含此字段。装柜类型默认整柜。柜号、柜型、MBL 提单号、总箱数由提单带出。柜型为下拉选择，按天图与佳邮柜型一一对应直接映射自动带入（20GP→20GP、40GP→40GP、40HQ→40HQ、45GP→45HQ），可手动修改；未带入时需选择后才能推送。客户唯一单号由系统生成并隐藏。海运预报隐藏总体积和总重量。备注为多行文本框，支持上下滚动查看完整内容，内容随预报备注推送；字符上限暂按 500，最终以接口确认为准。海运仅有派送而无拆柜时属于整柜直送，本期不支持。','forecast'],
+   ['中转与 ERS','订单类型默认为海运预报，可切换为美转加预报。海运（含美国海运）必须手选是否中转。选是后中转港和 ERS 服务必填，需要 ERS 时付款方必填。预报表单隐藏 ETD 和 ETA（含中转港及终到港）。选否不传中转港、ERS 和付款方。美转加支持洛杉矶。选择美转加预报时，系统只读显示提单体积和实重，推送时将总体积（volume，CBM）和总重量（weight，KG）作为数字写入预报报文，保留两位小数。任一项缺失或格式无效时，提示核对源提单并重新带入，阻止推送。美转加不提交海运中转字段。','orderType'],
    ['派送方式映射','仅保留两类自动映射：Truck-Amazon-CA → 卡车派送，UPS / UPS-CA → 快递派送；不再根据仓库代码 TTHWC、CA01 识别海外存仓及一件代发。第 4–6 行（Truck-Other-CA、Other-CA、Truck-Walmart-CA）未匹配，留空并以红色标示，由客服手动选择；未选择派送方式时不能推送。','l4-deliveryMethod'],
    ['目的地及收件信息','所有派送方式共用同一组目的地选项，必选仓库代码或私人地址。切换派送方式时保留已选目的地。选择私人地址时须填写收件人、电话、省份、城市、详细地址和邮编。每行箱唛标签说明选填，留空时不提交。扣货、贴面单在佳邮 OMS 的特殊指令中处理。','l5-destination'],
    ['两阶段推送','可在「模拟场景」填入可推送样例。校验通过后人工确认，先创建预报，再上传整表。部分成功只补传计划，超时先核对结果。推送记录可查看模拟报文。重置仅清除本提单的模拟记录。','ops'],
-   ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 提交前除客户唯一单号外的可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','forecast'],
+   ['待确认 1–4 · 原型暂定','① 字典、柜型、权限及渠道映射仅本地模拟。② 按单张提单、全量明细演示，无明细拦截。③ 运单明细中的运单号由系统带入，仅可查看和复制。总体积和总重量只读。提交前其他可见业务字段允许修改，不回写源数据。客户唯一单号由系统生成。④ 按一运单一行，汇总取提单。','l0-waybillNo'],
    ['待确认 5–8 · 原型暂定','⑤ 美转加的目的地对应 destPort，预报表单隐藏 ISF 申请且无需校验。⑥ 存仓和代发使用模拟仓库代码，正式格式待确认。私人地址校验完整地址，邮箱演示支持逗号或分号。⑦ 关闭需确认放弃修改。⑧ 唯一单号按提单模拟，结果存于当前浏览器，重试入口及正式幂等规则待确认。','detail']
   ];
   const defaults=notes.map(n=>n[1]);
-  let copy=read(noteKey,defaults);
+  let copy=read(noteKey,read('jy-notes-v11-waybill-readonly',read('jy-notes-v11',defaults)));
+  copy[1]=copy[1]?.replace(/^海运（含美国海运）必须手选是否中转。/,'订单类型默认为海运预报，可切换为美转加预报。海运（含美国海运）必须手选是否中转。');
+  copy[5]=copy[5]?.replace('提交前除客户唯一单号外的可见业务字段允许修改','运单明细中的运单号由系统带入，仅可查看和复制。提交前其他可见业务字段允许修改');
   if(copy[3]?.startsWith('目的地与系统运单的仓库代码共用')||copy[3]?.startsWith('先选择派送方式，再选择目的地。'))copy[3]=defaults[3];
   if(copy[0]?.includes('柜型按字典映射后只读'))copy[0]=defaults[0];
   if(copy[0]?.includes('预报体积、重量和客户唯一单号隐藏，由系统取值。海运仅有派送')&&!copy[0].includes('备注为多行文本框'))copy[0]=defaults[0];
   if(copy[0]?.includes('区域加大并支持上下滚动'))copy[0]=defaults[0];
   if(copy[2]?.includes('仓库 TTHWC → 海外存仓'))copy[2]=defaults[2];
   if(copy[5]?.includes('提交前除柜型外'))copy[5]=defaults[5];
+  copy[0]=copy[0]?.replace('预报体积、重量和客户唯一单号隐藏，由系统取值。','客户唯一单号由系统生成并隐藏。海运预报隐藏总体积和总重量。');
+  copy[1]=copy[1]?.replace('美转加支持洛杉矶，报文所需重量与体积由提单带入，不提交海运中转字段。','美转加支持洛杉矶。选择美转加预报时，系统只读显示提单体积和实重，推送时将总体积（volume，CBM）和总重量（weight，KG）作为数字写入预报报文，保留两位小数。任一项缺失或格式无效时，提示核对源提单并重新带入，阻止推送。美转加不提交海运中转字段。');
+  copy[5]=copy[5]?.replace('仅可查看和复制。提交前其他可见业务字段允许修改','仅可查看和复制。总体积和总重量只读。提交前其他可见业务字段允许修改');
   function notesPanel(){
    q('.mask').classList.toggle('review',review);q('.notes')?.remove();
    if(!review)return;
@@ -352,7 +361,8 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
    const t=e.target.closest('button');
    if(!t){
    if(e.target===q('.mask')&&!q('.shade'))close();
-   else if(e.target.closest('#fields'))highlight(['orderType','isTransit','ersService','ersPayer','transitPort','destPort'].includes(e.target.id)?1:0);
+   else if(e.target.closest('#fields'))highlight(['orderType','volume','weight','isTransit','ersService','ersPayer','transitPort','destPort'].includes(e.target.id)?1:0);
+   else if(e.target.closest('.wb'))highlight(5);
    else if(e.target.closest('#detail'))highlight(e.target.closest('.addr')?3:2);
    return
    }
@@ -387,7 +397,7 @@ export function mountJiaYouPrototype(root, initialBill, onClose) {
   });
   listen('input',e=>{
    const t=e.target,{key:k,i,step}=t.dataset;
-   if(busy)return;
+   if(busy||k==='waybillNo'||(i===undefined&&(k==='weight'||k==='volume')))return;
    if(step){
      h.operationSteps=Object.keys(steps).filter(s=>s===step?t.checked:h.operationSteps.includes(s));dirty=true;
      if(!customs())h.customsTickets='';
