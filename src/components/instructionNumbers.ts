@@ -1,3 +1,4 @@
+import { restoreInterceptTasks } from './interceptCancellationBridge';
 type NumberedInstruction = { id:string; waybill:string; instructionNo:string; created:string; legacyInstructionNo?:string };
 
 function numberPrefix(row:NumberedInstruction):string|null {
@@ -28,4 +29,24 @@ export function assignInstructionNumbers<T extends NumberedInstruction>(rows:rea
     }
   }
   return rows.map(row=>{const instructionNo=assigned.get(row.id);return !instructionNo||instructionNo===row.instructionNo?{...row}:{...row,instructionNo,legacyInstructionNo:row.legacyInstructionNo||row.instructionNo};});
+}
+
+export function reserveInterceptNumbers(waybills: string[], created: string) {
+  const key = 'tiantu-intercept-sequences-v1';
+  const counters: Record<string, number> = JSON.parse(localStorage.getItem(key) || '{}');
+  const existing = new Set(restoreInterceptTasks<{no: string}>([]).map(task => task.no));
+  const numbers = waybills.map(waybill => {
+    const prefix = numberPrefix({ waybill, created, id: '', instructionNo: '' });
+    if (!prefix) throw new Error('指令单号生成失败');
+    let serial = counters[prefix] ?? 0;
+    if (!Number.isSafeInteger(serial) || serial < 0) throw new Error('无效的指令序号');
+    let number: string;
+    do {
+      number = prefix + String(++serial).padStart(3, '0');
+    } while (existing.has(number));
+    counters[prefix] = serial;
+    return number;
+  });
+  localStorage.setItem(key, JSON.stringify(counters));
+  return numbers;
 }

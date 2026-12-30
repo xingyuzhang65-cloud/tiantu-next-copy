@@ -309,7 +309,8 @@
 }
 
 .mc-intercept-table th:nth-child(2) { width: 96px; }
-.mc-intercept-table th:nth-child(3) { width: 138px; }
+.mc-intercept-table th:nth-child(3) { width: 224px; }
+.mc-intercept-table td:nth-child(3) { overflow-wrap: anywhere; white-space: normal; }
 .mc-intercept-table th:nth-child(4) { width: 140px; }
 .mc-intercept-table th:nth-child(5) { width: 140px; }
 .mc-intercept-table th:nth-child(6) { width: 160px; }

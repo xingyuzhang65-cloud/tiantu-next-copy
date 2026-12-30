@@ -94,8 +94,8 @@ export default function ReceivableExpensesPage({ addToast, openBills }: { addToa
     </ReceivableDialog>}
     {(panel === 'bill' || panel === 'review') && <ReceivableDialog title={panel === 'bill' ? '生成账单' : '重新审核'} onClose={() => { setPanel(null); setData(readExpenses()); setSelected([]); }}>
       {panel === 'bill' ? <>
-        <p>将所选 {checked.length} 条费用按经营单位、客户和币种生成演示账单。</p>
-        <ul className="rf-dialog-list">{groupExpensesForBilling(checked).map(group => <li key={JSON.stringify([group.businessUnit, group.customer, group.currency])}>{group.businessUnit} · {group.customer} · {group.currency} {formatMoney(group.lines.reduce((total, line) => total + line.amountCents, 0))}</li>)}</ul>
+        <p>将所选 {checked.length} 条费用按经营单位、客户、币种和账期生成演示账单。</p>
+        <ul className="rf-dialog-list">{groupExpensesForBilling(checked).map(group => <li key={group.lines[0].feeIds[0]}>{group.businessUnit} · {group.customer} · {group.settlement} · {group.currency} {formatMoney(group.lines.reduce((total, line) => total + line.amountCents, 0))}</li>)}</ul>
       </> : <p>将所选 {checked.length} 条费用退回「应收明细」。重新审核通过后，费用将再次显示在本列表。</p>}
       {error && <p role="alert" className="rv-error">{error}</p>}
       <div className="rv-dialog-actions"><button type="button" className="rv-button" onClick={() => { setPanel(null); if (error) { setData(readExpenses()); setSelected([]); } }}>取消</button><button type="button" className="rv-button rv-primary" onClick={() => confirm(panel)}>确认</button></div>

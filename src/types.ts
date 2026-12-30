@@ -85,6 +85,7 @@ export interface Waybill {
 }
 
 export interface OverseasInterceptRequest {
+  fbaCode?: string;
   id: number;
   interceptNo: string;
   waybillNo: string;

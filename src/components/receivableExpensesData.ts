@@ -38,6 +38,7 @@ export const billStatuses = ['未审核', '待核销', '已核销'] as const;
 export type BillStatus = typeof billStatuses[number];
 
 export interface BillFee extends ReceivableFee, ReceivableIdentifiers {
+  settlement: string;
   truckingAmount?:string|null;
   waybillNo: string;
   groupNo: string;
@@ -49,6 +50,7 @@ export interface BillFee extends ReceivableFee, ReceivableIdentifiers {
 }
 
 export interface DraftBill {
+  settlement?: string;
   trucking?: Record<string,Cost>;
   id: string;
   createdAt: string;
@@ -113,8 +115,8 @@ export function groupExpensesForBilling(expenses: ReceivableExpense[]) {
   const groups = new Map<string, Omit<DraftBill, 'id' | 'createdAt'>>();
   for (const expense of expenses) {
     const { businessUnit, customer, currency, waybillNo, feeIds, amountCents, rowKey } = expense;
-    const key = JSON.stringify([businessUnit, customer, currency]);
-    const group = groups.get(key) ?? { businessUnit, customer, currency, lines: [] };
+    const key = JSON.stringify([businessUnit, customer, currency, expense.settlement]);
+    const group = groups.get(key) ?? { businessUnit, customer, currency, settlement: expense.settlement, lines: [] };
     group.lines.push({ rowKey, waybillNo, feeIds, amountCents });
     groups.set(key, group);
   }
@@ -127,7 +129,7 @@ export function billFees(bill: DraftBill, rows: ReceivableRow[]): BillFee[] {
     const row = byWaybill.get(line.rowKey ?? line.waybillNo);
     if (!row) return [];
     return [...row.fees, ...row.additions].filter(fee => line.feeIds.includes(fee.id)).map(fee => ({
-      ...fee, truckingAmount:bill.trucking?.[fee.id]?.amount, mockRowKey: row.mockRowKey, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
+      ...fee, settlement: row.internalSettlement ?? row.settlement, truckingAmount:bill.trucking?.[fee.id]?.amount, mockRowKey: row.mockRowKey, waybillNo: row.waybillNo, groupNo: row.groupNo, pickedAt: row.pickedAt, service: row.service, references: row.references,
       station: row.station || '', departurePort: row.departurePort || '',
       chargeType: row.chargeType, instructionNo: row.instructionNo, customerOrderNo: row.customerOrderNo,
     }));
@@ -153,9 +155,8 @@ export function freezeCosts(bill:DraftBill,rows:ReceivableRow[],prior:Record<str
 }
 
 export function billExpenseCandidates(bill: DraftBill, fees: BillFee[], expenses: ReceivableExpense[]) {
-  const types = new Set(fees.map(receivableChargeType));
-  if (types.size !== 1) return [];
-  return expenses.filter(expense => types.has(receivableChargeType(expense)) &&
+  if (!fees.length) return [];
+  return expenses.filter(expense =>
     expense.businessUnit === bill.businessUnit && expense.customer === bill.customer && expense.currency === bill.currency);
 }
 
@@ -178,11 +179,11 @@ const exampleBill:DraftBill={...groupExpensesForBilling(listReceivableExpenses(t
  id:'DEMO-AR-TRUCK-01',createdAt:'2026-12-08 19:00:00',status:'未审核'};
 demoBills.unshift({...exampleBill,trucking:freezeCosts(exampleBill,truckingExamples,{},seed)});
 
-export function updateReceivableBills(action: 'approve' | 'cancel' | 'remove' | 'add', ids: string[], expected: DraftBill[], selectedIds: string[] = []) {
+export function updateReceivableBills(action: 'writeoff' | 'approve' | 'cancel' | 'remove' | 'add', ids: string[], expected: DraftBill[], selectedIds: string[] = []) {
   const bills = loadDraftBills();
   const rows = loadReceivables();
   const selected = bills.filter(bill => ids.includes(bill.id));
-  if (!selected.length || selected.length !== ids.length || selected.some(bill => bill.cancelled || (bill.status ?? '未审核') !== '未审核' || JSON.stringify(bill) !== JSON.stringify(expected.find(item => item.id === bill.id)))) {
+  if (!selected.length || selected.length !== ids.length || selected.some(bill => bill.cancelled || (bill.status ?? '未审核') !== (action === 'writeoff' ? '待核销' : '未审核') || JSON.stringify(bill) !== JSON.stringify(expected.find(item => item.id === bill.id)))) {
     throw new Error('所选账单已发生变化或已审核，请刷新后重新选择。');
   }
   if ((action === 'add' || action === 'remove') && (selected.length !== 1 || !selectedIds.length)) throw new Error('请选择需要操作的费用。');
@@ -195,11 +196,19 @@ export function updateReceivableBills(action: 'approve' | 'cancel' | 'remove' | 
   const time = localDateTime();
   const next = bills.map(bill => {
     if (!ids.includes(bill.id)) return bill;
+    if (action === 'writeoff') return { ...bill, status: '已核销' as const, log: [...(bill.log ?? []), { time, text: '收款核销' }] };
     if (action === 'approve') return { ...bill, status: '待核销' as const, log: [...(bill.log ?? []), { time, text: '审核账单' }] };
     if (action === 'cancel') return { ...bill, cancelled: true, log: [...(bill.log ?? []), { time, text: '撤销账单' }] };
     if (action === 'add') {
-      const additions = billExpenseCandidates(bill, billFees(bill, rows), available).filter(expense => selectedIds.includes(expense.id));
-      if (additions.length !== selectedIds.length) throw new Error('部分费用已变化或与账单的费用类型不一致，请重新选择。');
+      const currentFees = billFees(bill, rows);
+      const additions = billExpenseCandidates(bill, currentFees, available).filter(expense => selectedIds.includes(expense.id));
+      if (additions.length !== selectedIds.length) throw new Error('部分费用已变化，请重新选择。');
+      if (additions.some(item => currentFees.some(fee => receivableChargeType(fee) !== receivableChargeType(item)))) {
+        throw new Error('费用类型不一致，无法添加至该对账单。');
+      }
+      if (additions.some(item => currentFees.some(fee => fee.settlement !== item.settlement))) {
+        throw new Error('账期不一致，无法添加至该对账单。');
+      }
       const newLines = groupExpensesForBilling(additions).flatMap(group => group.lines);
       const lines = new Map(bill.lines.map(line => [line.rowKey ?? line.waybillNo, line]));
       for (const line of newLines) {

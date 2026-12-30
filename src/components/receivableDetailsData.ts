@@ -1,3 +1,4 @@
+import { restoreInterceptTasks } from './interceptCancellationBridge';
 import { defaultTailFinance, mockInstructionNumber, mockWaybillNumber, receivableRowKey, splitDemoInstructions, splitDemoWaybill, type ReceivableIdentifiers } from './receivableSplitFields';
 import { billedWeight, exampleWaybill, reviewExample, isDiscount, readWorkflow, type Shipment, type Workflow } from './surchargeWorkflow';
 import { billLinks, departureBills, linkedDeparture } from './billDepartureLinks';
@@ -25,6 +26,7 @@ export interface ReceivableFee {
 
 export interface ReceivableRow extends ReceivableIdentifiers {
   references: string[];
+  fbaCode?: string;
   groupNo: string;
   instructionNo: string;
   customer: string;
@@ -217,7 +219,56 @@ export const truckingExamples:ReceivableRow[] = [100,200,235.6].map((billedWeigh
  billedWeight,pickedAt,fees:i===0?[fee('base','基础运费',1200),fee('customs','报关费',150),fee('delta','小货件差价',-30)]:
  i===1?[fee('base','基础运费',2400),fee('extra','其他附加费',100)]:[fee('base','基础运费',2827.2)],issues:[],additions:[]};
 });
+const interceptHead = splitSampleRows('YDH2026080401', [], { ...exampleFinance, customer: 'TTTX' }, true)[0];
+interceptHead.customerOrderNo = 'CO-20260804-01';
+interceptHead.fbaCode = 'FBA2026080401';
+
+interface InterceptCharge {
+  no: string;
+  waybillNo: string;
+  customer: string;
+  customerOrderNo: string;
+  fbaCode?: string;
+  boxes: number;
+  container: string;
+  appliedAt: string;
+  fees: { total: number }[];
+}
+
+// Capture the billed amount once, separately from any linked warehouse operations.
+export function createInterceptReceivable(task: InterceptCharge, finance: Pick<SplitFinanceConfig, 'tailSettlement' | 'tailFinanceRep'>, time: string) {
+  const { tailSettlement, tailFinanceRep } = finance;
+  if (![task.no, task.waybillNo, tailSettlement, tailFinanceRep].every(value => value?.trim())) return;
+  const amount = task.fees.reduce((sum, fee) => sum + Math.round(fee.total * 100), 0) / 100;
+  if (!Number.isFinite(amount)) return;
+  const source = sampleReceivables.find(row => !row.instructionNo && row.waybillNo === task.waybillNo);
+  const base = source ?? interceptHead;
+  const fee = mockFee('intercept:' + task.no, '拦截费', '票', amount, amount, time);
+  return {
+    ...base, mockRowKey: undefined, waybillNo: task.waybillNo, groupNo: source?.groupNo || task.waybillNo,
+    instructionNo: task.no, chargeType: '尾程' as const, customer: task.customer, customerOrderNo: task.customerOrderNo,
+    fbaCode: task.fbaCode ?? source?.fbaCode, references: source?.references ?? [], containerNo: task.container,
+    billOfLadingNo: source?.billOfLadingNo ?? '', service: '海外拦截', pieces: task.boxes,
+    settlement: tailSettlement, internalSettlement: tailSettlement, financeRep: tailFinanceRep,
+    orderedAt: source?.orderedAt ?? task.appliedAt, pickedAt: source?.pickedAt ?? task.appliedAt,
+    fees: [fee], additions: [], issues: [], flag: '', note: '', applicationNote: '', internalNote: '',
+  };
+}
+
+// The task and its finance snapshot share one storage write. Only approvals carry a snapshot.
+function interceptReceivables() {
+  const tasks = restoreInterceptTasks<{no: string; waybillNo: string; receivable?: ReceivableRow}>([]);
+  const unique = new Map<string, ReceivableRow>();
+  for (const { no, waybillNo, receivable: row } of tasks) {
+    if (!row || row.chargeType !== '尾程' || !no.trim() || !waybillNo.trim() || row.instructionNo !== no ||
+        row.waybillNo !== waybillNo || !row.settlement?.trim() || !row.financeRep?.trim() || unique.has(no)) continue;
+    unique.set(no, row);
+  }
+  return [...unique.values()];
+}
+
 export const sampleReceivables = [
+  interceptHead,
   ...splitSampleRows('USSZ202611300003', ['TT-20261202-0003', 'TT-20261202-0002'], exampleFinance, true),
   ...splitSampleRows('USSZAS2611230006', ['AS-20261126-0005', 'AS-20261126-0004', 'AS-20261126-0003', 'AS-20261126-0002'], exampleFinance, true),
   ...splitSampleRows('USSZ2611240004', ['TT-20261126-0007'], exampleFinance, true),
@@ -316,7 +367,7 @@ export function loadReceivables(): ReceivableRow[] {
   const unlinkedExample:ReceivableRow = {...truckingExamples[0],mockRowKey:'truck-link',waybillNo:'TT-TRUCK-004',
     groupNo:'TT-TRUCK-004',billOfLadingNo:'',departurePort:'',orderedAt:'2026-12-08 10:20:00',
     fees:truckingExamples[0].fees.slice(0,1).map(fee=>({...fee,id:'truck-link-base'}))};
-  return linkedHeadWaybillFields(includeDiscounts([...truckingExamples, unlinkedExample, ...loadSplitPushRows(), ...sampleReceivables], state).map((row) => {
+  return linkedHeadWaybillFields(includeDiscounts([...interceptReceivables(), ...truckingExamples, unlinkedExample, ...loadSplitPushRows(), ...sampleReceivables], state).map((row) => {
       const changes = saved?.[receivableRowKey(row)];
       const existing = changes && Array.isArray(changes.fees) && Array.isArray(changes.additions) ? { ...row, ...changes } : row;
       const current = row.instructionNo ? existing : {...existing,...linkedDeparture(row.waybillNo,links,bills)};
@@ -331,7 +382,7 @@ export function loadReceivables(): ReceivableRow[] {
 
 export function saveReceivableChanges(rows: ReceivableRow[]) {
   const changes: Record<string, FeeChanges> = {};
-  const originals = new Map([...sampleReceivables, ...loadSplitPushRows()].map(row => [receivableRowKey(row), row]));
+  const originals = new Map([...interceptReceivables(), ...sampleReceivables, ...loadSplitPushRows()].map(row => [receivableRowKey(row), row]));
   rows.forEach((row) => {
     const key = receivableRowKey(row);
     const sample = originals.get(key);

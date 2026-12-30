@@ -217,6 +217,14 @@ function loadCustomers(): CustomerRecord[] {
   return initialCustomers.map(customer => ({ ...defaultTailFinance, ...customer }));
 }
 
+export function getInterceptFinance(customer: string) {
+  const match = loadCustomers().find(row => row.code === customer || row.name === customer);
+  return {
+    tailSettlement: match?.tailSettlement ?? defaultTailFinance.tailSettlement,
+    tailFinanceRep: match?.tailFinanceRep ?? defaultTailFinance.tailFinanceRep,
+  };
+}
+
 export function getSplitDemoCustomer() {
   const code = initialCustomers[0].code;
   const customer = loadCustomers().find(row => row.code === code) ?? initialCustomers[0];

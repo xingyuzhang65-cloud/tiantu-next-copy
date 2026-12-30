@@ -169,7 +169,7 @@ export default function ReceivableDetailsPage({ addToast, target }: PageProps) {
   const workflow = useWorkflow();
   useEffect(() => { setRows(loadReceivables()); }, [workflow]);
   const withDiscounts = rows.some(r => r.fees.some(f => f.billingWeight != null));
-  const defaults: Filters = withDiscounts ? { searchBy: 'keyword' } : initialFilters;
+  const defaults: Filters = withDiscounts || rows.some(row => row.service === '海外拦截') ? { searchBy: 'keyword' } : initialFilters;
   const start: Filters = target ? { searchBy: 'waybillNo', keyword: target } : defaults;
   const [draft, setDraft] = useState<Filters>(start);
   const [filters, setFilters] = useState<Filters>(start);
@@ -346,7 +346,7 @@ export default function ReceivableDetailsPage({ addToast, target }: PageProps) {
                   const checked = event.target.checked;
                   setSelected(current => checked ? [...current, receivableRowKey(row)] : current.filter(id => id !== receivableRowKey(row)));
                 }} /></td>
-                <td className="rv-sticky-start rv-waybill"><ReceivableNumbers row={row} onOpen={() => setDrawerId(receivableRowKey(row))} /></td>
+                <td className="rv-sticky-start rv-waybill"><ReceivableNumbers row={row} onOpen={() => setDrawerId(receivableRowKey(row))} />{row.fbaCode && <div title={row.fbaCode}>{row.fbaCode}</div>}</td>
                 {visibleColumns.map((column) => {
                   const value = column.key === 'trucking' ? (rules ? calculate(row,rules).amount ?? '--' : '查询失败，请重试') : column.key === 'receivable' ? '' : row[column.key];
                   return <td key={column.key} title={typeof value === 'string' ? value : undefined}>{column.render ? column.render(row) : value == null || value === '' ? '—' : String(value)}</td>;

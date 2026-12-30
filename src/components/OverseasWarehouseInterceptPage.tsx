@@ -1,3 +1,7 @@
+import { loadDraftBills } from './receivableExpensesData';
+import { reserveInterceptNumbers } from './instructionNumbers';
+import { getInterceptFinance } from './CustomerManagementPage';
+import { createInterceptReceivable, type ReceivableRow } from './receivableDetailsData';
 import { INTERCEPT_TASKS_KEY, restoreInterceptTasks, installInterceptCancellationBridge } from './interceptCancellationBridge';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
@@ -26,6 +30,10 @@ type InterceptInstructionFee = OverseasInterceptInstructionFee;
 interface InterceptTask {
   id: number;
   no: string;
+  retryOf?: string;
+  fbaCode?: string;
+  receivable?: ReceivableRow;
+  financePending?: boolean;
   container: string;
   customer: string;
   waybillNo: string;
@@ -94,7 +102,7 @@ const emptyFilters: FilterState = {
 
 const canceledOrRejectedStatuses: InterceptStatus[] = ['已驳回', '已取消'];
 const statusTabs: InterceptWorkbenchTab[] = ['待处理', '已确认', '拦截中', '已完成', '取消/驳回', '全部'];
-const tableHeaders = ['客户名称', '拦截单号', '运单号', '客户单号', '最新运踪', '拦截原因', '拦截箱数', '指令数量', '指令', '核销状态', '客户备注', '内部备注', '申请人', '申请时间', '操作'];
+const tableHeaders = ['客户名称', '指令单号', '运单号', '客户单号', '最新运踪', '拦截原因', '拦截箱数', '指令数量', '指令', '核销状态', '客户备注', '内部备注', '申请人', '申请时间', '操作'];
 const terminationReason = (task: InterceptTask) => task.status === '已取消'
   ? task.cancelReason || task.resultRemark || '-'
   : task.status === '已驳回'
@@ -347,6 +355,22 @@ const initialTasks: InterceptTask[] = [
 
 const nowText = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 
+function withFinanceStatus(tasks: InterceptTask[]) {
+  try {
+    const paid = new Set(loadDraftBills().filter(bill => !bill.cancelled && bill.status === '已核销')
+      .flatMap(bill => bill.lines.flatMap(line => line.feeIds)));
+    return tasks.map(task => {
+      const fees = task.receivable?.fees;
+      if (!fees?.length) return task;
+      const count = fees.filter(fee => paid.has(fee.id)).length;
+      const reconciliationStatus: InterceptReconciliationStatus = count === fees.length ? '已核销' : count ? '部分核销' : '待核销';
+      return { ...task, reconciliationStatus };
+    });
+  } catch {
+    return tasks;
+  }
+}
+
 const getReconciliationStatus = (task: Pick<InterceptTask, 'reconciliationStatus' | 'fees' | 'instructionFees'>): InterceptReconciliationStatus => {
   if (task.reconciliationStatus) return task.reconciliationStatus;
   const feeCount = task.fees.length + (task.instructionFees || []).length;
@@ -354,7 +378,24 @@ const getReconciliationStatus = (task: Pick<InterceptTask, 'reconciliationStatus
   return feeCount > 1 ? '部分核销' : '待核销';
 };
 
-let persistedInterceptTasks: InterceptTask[] | null = restoreInterceptTasks(initialTasks);
+// Only the two pending examples are seeded. Existing approvals never backfill finance.
+const storedTasks = restoreInterceptTasks(initialTasks);
+const examples = [2, 1].map((serial): InterceptTask => {
+  const appliedAt = '2026-12-02 10:0' + serial + ':00';
+  const fee = initialTasks[0].instructionFees![0];
+  return {
+    ...initialTasks[0], id: 17100 + serial, no: 'YDH2026080401_1202_00' + serial,
+    appliedAt, status: '待处理', handler: '', handleAt: '', attachment: '-', attachments: [],
+    reason: serial === 1 ? '客户要求暂缓派送' : '客户要求拦截并复核地址',
+    fees: [{ ...initialTasks[0].fees[1], name: '拦截费', type: '操作费', addedAt: appliedAt, description: '按票计费' }],
+    instructionFees: serial === 1 ? [] : [fee, { ...fee, code: 'FY202509260005', name: '复核地址' }],
+    fbaCode: 'FBA2026080401', logs: [{ time: appliedAt, user: '客服-张敏', action: '提交申请', change: '- → 待审批', note: '' }],
+  };
+});
+let persistedInterceptTasks: InterceptTask[] | null = [
+  ...examples.filter(example => !storedTasks.some(task => task.no === example.no || task.id === example.id)),
+  ...storedTasks,
+];
 let mockCancellationInitialized = false;
 const defaultMockInterceptTaskIds = new Set<number>();
 
@@ -362,7 +403,7 @@ export function initializeMockCancelableIntercepts(waybills: { id: string; group
   if (mockCancellationInitialized) return;
   const tasks = [...(persistedInterceptTasks || initialTasks)];
   const mockWaybillIds = new Set(waybills.map((waybill) => waybill.id));
-  tasks.filter((task) => mockWaybillIds.has(task.waybillNo)).forEach((task) => defaultMockInterceptTaskIds.add(task.id));
+  tasks.filter((task) => task.no.startsWith('MOCK-INT-') && mockWaybillIds.has(task.waybillNo)).forEach((task) => defaultMockInterceptTaskIds.add(task.id));
   const pendingIds = new Set(tasks.filter((task) => task.status === '待处理').map((task) => task.waybillNo));
   const seed = Date.now();
   waybills.filter((waybill) => !pendingIds.has(waybill.id)).forEach((waybill, index) => {
@@ -393,7 +434,8 @@ function getCurrentInterceptTasks(requests: OverseasInterceptRequest[]) {
 }
 
 export function getInterceptInstructionRows(requests: OverseasInterceptRequest[] = []): InstructionListRow[] {
-  return getCurrentInterceptTasks(requests).filter(task => !defaultMockInterceptTaskIds.has(task.id) && task.instructionFees?.length).map(toInterceptInstructionRow);
+  return withFinanceStatus(getCurrentInterceptTasks(requests)).filter(task => !defaultMockInterceptTaskIds.has(task.id))
+    .map(task => ({ ...toInterceptInstructionRow(task), reconciliationStatus: getReconciliationStatus(task) }));
 }
 
 export function getCancelableInterceptWaybillIds(requests: OverseasInterceptRequest[]) {
@@ -427,6 +469,7 @@ export function cancelInterceptsByWaybill(ids: string[], requests: OverseasInter
 const createInterceptTaskFromRequest = (request: OverseasInterceptRequest): InterceptTask => ({
   id: request.id,
   no: request.interceptNo,
+  fbaCode: request.fbaCode,
   container: request.container || '-',
   customer: request.customer || '-',
   waybillNo: request.waybillNo,
@@ -487,7 +530,7 @@ function displayInterceptStatus(status: InterceptStatus) {
 }
 
 function makeDownloadHref(task: InterceptTask) {
-  return `data:text/plain;charset=utf-8,${encodeURIComponent(`拦截单号: ${task.no}\n拦截原因: ${task.reason}\n附件名称: ${task.attachment}\n`)}`;
+  return `data:text/plain;charset=utf-8,${encodeURIComponent(`指令单号: ${task.no}\n拦截原因: ${task.reason}\n附件名称: ${task.attachment}\n`)}`;
 }
 
 const interceptDetailTabs = ['货箱信息', '费用信息', '其它信息'] as const;
@@ -553,7 +596,7 @@ function getInterceptCargoRows(task: InterceptTask): InterceptCargoRow[] {
       boxNo: `${boxPrefix}-${String(boxIndex).padStart(2, '0')}`,
       customerLines: [
         `客户：${task.customer}`,
-        `拦截单：${task.no}`,
+        `指令单号：${task.no}`,
       ],
       pickingLines: [
         `系统拣货 ${boxIndex}/${count}`,
@@ -604,7 +647,7 @@ const editableDetailFieldLabel = (field: EditableDetailField) => ({
 }[field]);
 
 export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage, incomingRequests = [], cancelWaybillIds = [], onCancelWaybillsHandled }: OverseasWarehouseInterceptPageProps) {
-  const [tasks, setTasks] = useState<InterceptTask[]>(() => persistedInterceptTasks || initialTasks);
+  const [tasks, setTasks] = useState<InterceptTask[]>(() => withFinanceStatus(persistedInterceptTasks || initialTasks));
   const [draftFilters, setDraftFilters] = useState<FilterState>(emptyFilters);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [activeTab, setActiveTab] = useState<InterceptWorkbenchTab>('全部');
@@ -814,7 +857,9 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
         resultRemark: '系统校验货物已完成出库，无法执行拦截',
       };
     }
-    return pushLog(task, '已确认', '确认拦截', task.cargoStatus === '未拆柜' ? '货物未拆柜，已确认预报拦截申请' : '货物已入库，已确认仓库拦截申请');
+    const approved = pushLog(task, '已确认', '确认拦截', task.cargoStatus === '未拆柜' ? '货物未拆柜，已确认预报拦截申请' : '货物已入库，已确认仓库拦截申请');
+    const receivable = task.receivable ?? createInterceptReceivable(task, getInterceptFinance(task.customer), approved.handleAt);
+    return { ...approved, reconciliationStatus: '待核销', receivable, financePending: !receivable };
   };
 
   const applyStartIntercept = (task: InterceptTask): InterceptTask => {
@@ -911,9 +956,26 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
         ? `确认通过选中的 ${taskIds.length} 条拦截申请吗？其中 ${outboundCount} 条货物已出库，将自动归入驳回。`
         : `确认通过选中的 ${taskIds.length} 条拦截申请吗？`;
     if (!window.confirm(message)) return;
-    setTasks((prev) => prev.map((task) => taskIds.includes(task.id) ? applyConfirm(task) : task));
+    const current = restoreInterceptTasks<InterceptTask>(tasks);
+    const approved: InterceptTask[] = [];
+    const next = current.map(task => {
+      if (!taskIds.includes(task.id) || task.status !== '待处理') return task;
+      const result = applyConfirm(task);
+      if (result.status === '已确认') approved.push(result);
+      return result;
+    });
+    try {
+      localStorage.setItem(INTERCEPT_TASKS_KEY, JSON.stringify(next));
+    } catch {
+      addToast?.('审批保存失败，请重新提交', 'warning');
+      return;
+    }
+    setTasks(next);
     setSelectedIds([]);
-    addToast?.('已批量审批通过拦截申请', 'success');
+    const pending = approved.filter(task => task.financePending).length;
+    const summary = `审批通过 ${approved.length} 条，生成尾程应收 ${approved.length - pending} 条`;
+    addToast?.(pending ? summary + `，${pending} 条待补推，请核对指令单号、运单号和客户尾程配置` : summary,
+      pending || !approved.length ? 'warning' : 'success');
   };
 
   const handleBatchStartIntercept = () => {
@@ -1088,7 +1150,7 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
       addToast?.('仅支持对拆柜前拦截失败任务发起重试', 'warning');
       return;
     }
-    const existing = tasks.find((candidate) => candidate.no.startsWith(`${task.no}-`) && ['待处理', '已确认', '拦截中'].includes(candidate.status));
+    const existing = tasks.find((candidate) => (candidate.retryOf === task.no || candidate.no.startsWith(`${task.no}-`)) && ['待处理', '已确认', '拦截中'].includes(candidate.status));
     if (existing) {
       addToast?.(`该任务已有未完成的拆柜后拦截：${existing.no}`, 'warning');
       return;
@@ -1096,10 +1158,17 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
     if (!window.confirm('原拆柜前拦截未成功，确认在货物拆柜后重新发起拦截吗？')) return;
     const now = nowText();
     const id = Math.max(...tasks.map((item) => item.id), 0) + 1;
+    let no: string;
+    try {
+      [no] = reserveInterceptNumbers([task.waybillNo], now);
+    } catch {
+      addToast?.('指令单号生成失败，请重新提交', 'warning');
+      return;
+    }
     const next: InterceptTask = {
       ...task,
       id,
-      no: `${task.no}-01`,
+      no, appliedAt: now, retryOf: task.no, receivable: undefined, financePending: false, reconciliationStatus: '已核销',
       status: '待处理',
       cargoStatus: '已拆柜',
       inventoryStatus: '已入库',
@@ -1206,7 +1275,7 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
     <div className="mc-intercept-page">
       <section className="mc-filter-card mc-intercept-filter-card">
         <div className="mc-filter-grid mc-intercept-filter-grid">
-          <label className="mc-filter-field"><span>拦截单号</span><input value={draftFilters.no} onChange={(e) => updateDraftFilter('no', e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setFilters(draftFilters); }} placeholder="请输入拦截单号" /></label>
+          <label className="mc-filter-field"><span>指令单号</span><input value={draftFilters.no} onChange={(e) => updateDraftFilter('no', e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setFilters(draftFilters); }} placeholder="请输入指令单号" /></label>
           <label className="mc-filter-field"><span>运单号</span><input value={draftFilters.waybillNo} onChange={(e) => updateDraftFilter('waybillNo', e.target.value)} placeholder="请输入运单号" /></label>
           <label className="mc-filter-field"><span>客户单号</span><input value={draftFilters.customerOrderNo} onChange={(e) => updateDraftFilter('customerOrderNo', e.target.value)} placeholder="请输入客户单号" /></label>
           <label className="mc-filter-field"><span>最新运踪</span><input value={draftFilters.latestTracking} onChange={(e) => updateDraftFilter('latestTracking', e.target.value)} placeholder="请输入运踪关键词" /></label>
@@ -1313,6 +1382,24 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
                     <div className="mc-intercept-actions">
                       <button className="mc-intercept-action" type="button" onClick={() => { setDetailMode('view'); setDetailContentTab('货箱信息'); setDetailTaskId(task.id); }}>详情</button>
                       <button className="mc-intercept-action" type="button" onClick={() => setLogTaskId(task.id)}>日志</button>
+                      {task.financePending && <button className="mc-intercept-action" type="button" onClick={() => {
+                        const current = restoreInterceptTasks<InterceptTask>(tasks);
+                        const original = current.find(item => item.id === task.id && item.no === task.no);
+                        if (!original?.financePending) { setTasks(current); return; }
+                        const receivable = createInterceptReceivable(original, getInterceptFinance(original.customer), nowText());
+                        if (!receivable) {
+                          addToast?.('补推失败，请核对指令单号、运单号和客户尾程配置', 'warning');
+                          return;
+                        }
+                        const next = current.map(item => item === original ? { ...item, receivable, financePending: false } : item);
+                        try {
+                          localStorage.setItem(INTERCEPT_TASKS_KEY, JSON.stringify(next));
+                          setTasks(next);
+                          addToast?.('已按原指令单号补推尾程应收', 'success');
+                        } catch {
+                          addToast?.('补推保存失败，请重试', 'warning');
+                        }
+                      }}>补推</button>}
                     </div>
                   </td>
                 </tr>
@@ -1337,7 +1424,7 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
                 <h3 className="mc-intercept-detail-card-title">基础信息</h3>
                 <div className="mc-intercept-basic-grid">
                   <DetailField label="客户名称" value={detailTask.customer} />
-                  <DetailField label="拦截单号" value={detailTask.no} highlight />
+                  <DetailField label="指令单号" value={detailTask.no} highlight />
                   <DetailField label="入仓号" value={detailTask.waybillNo || '-'} />
                   <DetailField label="拦截原因" value={detailTask.reason} />
                   {detailTask.status === '已完成' && <DetailField label="拦截结果" value={completedResult(detailTask)} />}
@@ -1631,7 +1718,7 @@ export default function OverseasWarehouseInterceptPage({ addToast, onOpenStorage
             <header><h2 id="interceptRemarkTitle">编辑{editableDetailFieldLabel(editingRemarkField)}</h2><button className="mc-intercept-close" type="button" aria-label="关闭字段编辑" onClick={cancelEditRemark}>×</button></header>
             <form onSubmit={(event) => { event.preventDefault(); saveEditRemark(editingRemarkTask.id); }}>
               <div className="mc-intercept-feedback-content">
-                <p>拦截单号：{editingRemarkTask.no}</p>
+                <p>指令单号：{editingRemarkTask.no}</p>
                 <label><span className={editingRemarkField === 'failure' ? 'mc-required' : undefined}>{editableDetailFieldLabel(editingRemarkField)}</span><textarea value={editRemarkValue} onChange={(event) => setEditRemarkValue(event.target.value)} maxLength={200} required={editingRemarkField === 'failure'} placeholder={`请输入${editableDetailFieldLabel(editingRemarkField)}内容`} autoFocus /></label>
               </div>
               <footer><button className="mc-btn" type="button" onClick={cancelEditRemark}>取消</button><button className="mc-btn primary" type="submit">保存</button></footer>

@@ -160,8 +160,8 @@ function BillsDrawer({ bill, candidates, close, onEdit }: {
     {mode && <ReceivableDialog title={mode === 'add' ? '添加应收费用' : '移出费用'} onClose={closeModal}>
       {mode === 'add' ? <div className="rf-candidate-list">{candidates.length ? candidates.map(expense => <label key={expense.id}>
         <input type="checkbox" checked={candidateIds.includes(expense.id)} onChange={event => setCandidateIds(event.target.checked ? [...candidateIds, expense.id] : candidateIds.filter(id => id !== expense.id))} />
-        {expense.instructionNo ? `${expense.instructionNo} · ` : ''}{expense.waybillNo} · {expense.service} · {expense.currency} {formatMoney(expense.amountCents)}
-      </label>) : <p>暂无费用类型、经营单位、客户和币种均匹配的可添加费用。</p>}</div> : <p>将 {selected.length} 笔费用移回应收费用列表，账单金额随之更新。</p>}
+        {expense.instructionNo ? `${expense.instructionNo} · ` : ''}{expense.waybillNo} · {receivableChargeType(expense)} · {expense.settlement} · {expense.service} · {expense.currency} {formatMoney(expense.amountCents)}
+      </label>) : <p>暂无经营单位、客户和币种均匹配的可添加费用。</p>}</div> : <p>将 {selected.length} 笔费用移回应收费用列表，账单金额随之更新。</p>}
       {error && <p className="rv-error" role="alert">{error}</p>}
       <div className="rv-dialog-actions"><button type="button" className="rv-button" onClick={closeModal}>取消</button><button type="button" className="rv-button rv-primary" disabled={mode === 'add' && !candidateIds.length} onClick={() => {
         try {
@@ -183,7 +183,7 @@ export default function ReceivableBillsPage({ addToast }: { addToast: (text: str
   const [filters, setFilters] = useState<FilterValues>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [drawerId, setDrawerId] = useState('');
-  const [panel, setPanel] = useState<{ type: 'approve' | 'cancel' | 'logs' | 'stats'; ids?: string[] } | null>(null);
+  const [panel, setPanel] = useState<{ type: 'approve' | 'cancel' | 'writeoff' | 'logs' | 'stats'; ids?: string[] } | null>(null);
   const [menu, setMenu] = useState<'export' | 'other' | null>(null);
   const [error, setError] = useState('');
   const allRows = useMemo<BillRow[]>(() => {
@@ -223,18 +223,19 @@ export default function ReceivableBillsPage({ addToast }: { addToast: (text: str
   const targetRows = selected.length ? rows.filter(row => selected.includes(row.id)) : rows;
   const drawer = filtered.find((row: BillRow) => row.id === drawerId);
 
-  function request(type: 'approve' | 'cancel' | 'logs' | 'stats', ids?: string[]) {
+  function request(type: 'approve' | 'cancel' | 'writeoff' | 'logs' | 'stats', ids?: string[]) {
     setError('');
     setPanel({ type, ids });
   }
 
-  function update(action: 'approve' | 'cancel' | 'add' | 'remove', ids: string[], feeIds?: string[]) {
+  function update(action: 'approve' | 'cancel' | 'writeoff' | 'add' | 'remove', ids: string[], feeIds?: string[]) {
     const bills = updateReceivableBills(action, ids, data.bills, feeIds);
     setData({ bills, waybills: loadReceivables(), error: '' });
   }
 
   const columns: FinanceColumn<BillRow>[] = [...mainColumns, { label: '操作', width: 221, fixed: 'right', read: bill => <div className="rf-bill-row-actions">
     <button type="button" className="rv-link" aria-label={`查看 ${bill.id}`} onClick={() => setDrawerId(bill.id)}>查看</button>
+    {billStatus(bill) === '待核销' && <button type="button" className="rv-link" onClick={() => request('writeoff', [bill.id])}>收款核销</button>}
     {billStatus(bill) === '未审核' && <>
       <button type="button" className="rv-link" onClick={() => request('cancel', [bill.id])}>撤销账单</button>
       <button type="button" className="rv-link" onClick={() => request('approve', [bill.id])}>审核账单</button>
@@ -250,18 +251,10 @@ export default function ReceivableBillsPage({ addToast }: { addToast: (text: str
       downloadFinanceWorkbook('对账单费用明细', ['对账单号', '指令单号', '运单号', '客户单号', '费用类型', '拣货站', '起运港', amountTitle, '费用名称', '币种', '原币应收金额', '汇率', '人民币应收金额'], values);
       return;
     }
-    downloadFinanceWorkbook('应收对账单', ['对账单号', '指令单号', '运单号', '客户单号', '费用类型', '核销状态', '经营单位', '客户名称', '币种', '原币应收金额', '人民币应收金额', '已核销金额', '未核销金额', '创建时间'], targetRows.flatMap((bill: BillRow) => {
-      const records = billIdentifierRows(bill.listFees);
-      const base = (fee: BillFee | undefined) => [bill.id, ...(fee ? receivableIdentifiers(fee) : ['', '', '']), receivableChargeType(fee), billStatus(bill), bill.businessUnit, bill.customer, bill.currency];
-      if (!records.length) return [[...base(undefined), bill.original / 100, bill.cny / 100, bill.writtenOff / 100, bill.outstanding / 100, bill.createdAt]];
-      return records.map(record => {
-        const fees = bill.listFees.filter(fee => receivableRowKey(fee) === receivableRowKey(record));
-        const original = fees.reduce((total, fee) => total + Math.round(fee.amount * 100), 0);
-        const cny = fees.reduce((total, fee) => total + Math.round(feeValue(fee) * 100), 0);
-        const writtenOff = billStatus(bill) === '已核销' ? cny : 0;
-        return [...base(record), original / 100, cny / 100, writtenOff / 100, (cny - writtenOff) / 100, bill.createdAt];
-      });
-    }));
+    downloadFinanceWorkbook('应收对账单', ['对账单号', '费用类型', '核销状态', '经营单位', '客户名称', '币种', '原币应收金额', '人民币应收金额', '已核销金额', '未核销金额', '创建时间'], targetRows.map(bill => [
+      bill.id, [...new Set(bill.fees.map(receivableChargeType))].join('、'), billStatus(bill), bill.businessUnit,
+      bill.customer, bill.currency, bill.original / 100, bill.cny / 100, bill.writtenOff / 100, bill.outstanding / 100, bill.createdAt,
+    ]));
   }
 
   return <main className="rv-page rf-page" aria-label="应收对账单">
@@ -297,15 +290,15 @@ export default function ReceivableBillsPage({ addToast }: { addToast: (text: str
         ...(bill.log ?? []).map(entry => ({ ...entry, text: `${bill.id} · ${entry.text}` })),
       ]).sort((a, b) => b.time.localeCompare(a.time))} />
     </ReceivableDialog>}
-    {(panel?.type === 'approve' || panel?.type === 'cancel') && <ReceivableDialog title={panel.type === 'approve' ? '审核账单' : '撤销账单'} onClose={() => setPanel(null)}>
-      <p>{panel.type === 'approve' ? `确认将 ${panel.ids?.length} 张账单流转至「待核销」？` : `确认撤销 ${panel.ids?.length} 张账单，并将费用退回应收费用列表？`}</p>
+    {(panel?.type === 'writeoff' || panel?.type === 'approve' || panel?.type === 'cancel') && <ReceivableDialog title={panel.type === 'writeoff' ? '收款核销' : panel.type === 'approve' ? '审核账单' : '撤销账单'} onClose={() => setPanel(null)}>
+      <p>{panel.type === 'writeoff' ? '确认已收到该账单全部款项并模拟核销？' : panel.type === 'approve' ? `确认将 ${panel.ids?.length} 张账单流转至「待核销」？` : `确认撤销 ${panel.ids?.length} 张账单，并将费用退回应收费用列表？`}</p>
       {error && <p className="rv-error" role="alert">{error}</p>}
       <div className="rv-dialog-actions"><button type="button" className="rv-button" onClick={() => setPanel(null)}>取消</button><button type="button" className="rv-button rv-primary" onClick={() => {
         try {
-          update(panel.type as 'approve' | 'cancel', panel.ids ?? []);
+          update(panel.type as 'approve' | 'cancel' | 'writeoff', panel.ids ?? []);
           setSelected([]);
           setPanel(null);
-          addToast(panel.type === 'approve' ? '账单已审核，可在「待核销」查看' : '账单已撤销，费用已退回', 'success');
+          addToast(panel.type === 'writeoff' ? '账单已核销' : panel.type === 'approve' ? '账单已审核，可在「待核销」查看' : '账单已撤销，费用已退回', 'success');
         } catch (failure) {
           setError(failure instanceof Error ? failure.message : '本地账单未更新。');
         }

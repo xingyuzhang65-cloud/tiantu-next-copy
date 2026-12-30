@@ -1,3 +1,4 @@
+import { reserveInterceptNumbers } from './instructionNumbers';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { 
   Search, RotateCcw, ChevronDown, ChevronUp, Plus, Trash2, 
@@ -975,13 +976,21 @@ export default function TableSection({
 
     const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
     const requestSeed = Date.now();
+    let numbers: string[];
+    try {
+      numbers = reserveInterceptNumbers(targetIds, createdAt);
+    } catch {
+      addToast('指令单号生成失败，请重新提交', 'warning');
+      return;
+    }
     const requests = targetIds
       .map((id, index) => {
         const waybill = waybills.find((item) => item.id === id);
         if (!waybill) return null;
         return {
           id: requestSeed + index,
-          interceptNo: `INT${String(requestSeed)}${String(index + 1).padStart(2, '0')}`,
+          interceptNo: numbers[index],
+          fbaCode: waybill.fbaCode,
           waybillNo: waybill.id,
           customerOrderNo: waybill.customerOrderNo || '-',
           customer: waybill.customerName || '天图客户',
